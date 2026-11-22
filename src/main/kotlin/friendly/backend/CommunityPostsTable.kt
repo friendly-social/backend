@@ -1,5 +1,6 @@
 package friendly.backend
 
+import friendly.backend.Sharing.SharingTable
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
@@ -14,6 +15,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.exists
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.or
@@ -74,6 +76,7 @@ object CommunityPostsTable : Table("community_posts") {
         before: CommunityPostId?,
         limit: Int,
         withDeleted: Boolean,
+<<<<<<< HEAD
         withPrivate: Boolean,
     ): SelectResult {
         val rawIds = targetIds.map(UserId::long)
@@ -97,6 +100,22 @@ object CommunityPostsTable : Table("community_posts") {
             (replyToColumn eq null)
         val entries = selectAll(withDeleted)
             .andWhere { filter }
+    // TODO: reimplement
+    //     includeSharing: Boolean = false,
+    // ): SelectResult {
+    //     val rawIds = ids.map(UserId::long)
+    //     val ownPosts = plainOwnerIdColumn inList rawIds
+    //     val visiblePosts = if (includeSharing) {
+    //         ownPosts or (idColumn inSubQuery SharingTable.selectPostByUserIds(ids))
+    //     } else {
+    //         ownPosts
+    //     }
+    //     val entries = selectAll(withDeleted)
+    //         .andWhere {
+    //             visiblePosts and
+    //                 (idColumn less (before?.long ?: Long.MAX_VALUE)) and
+    //                 (replyToColumn eq null)
+    //         }
             .orderBy(idColumn, DESC)
             .limit(limit + 1)
             .toList()

@@ -1,8 +1,50 @@
 package friendly.backend
 
+import friendly.backend.Sharing.SharingEntry
+import friendly.backend.Sharing.SharingPayload
+import friendly.backend.Sharing.SharingTable
 import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
 
 object CommunityService {
+    sealed interface ShareResult {
+        data object Unauthorized : ShareResult
+        data object NotFound : ShareResult
+        data object Forbidden : ShareResult
+        data object Success : ShareResult
+    }
+
+    suspend fun share(
+        context: AppContext,
+        authorization: Authorization,
+        author: UserDescriptor,
+        post: CommunityPostId,
+    ): ShareResult {
+        AuthService
+            .authorize(context, authorization, Write)
+            .onFailure { return Unauthorized }
+        return suspendTransaction(context.database) {
+            val user = UsersTable.select(listOf(author.id))[author.id]
+            if (user == null || user.accessHash != author.accessHash) {
+                return@suspendTransaction ShareResult.NotFound
+            }
+            if (!FriendsService.areFriends(context, authorization.id, author.id)) {
+                return@suspendTransaction ShareResult.Forbidden
+            }
+            val entry = CommunityPostsTable.selectById(listOf(post), withDeleted = false).first()
+            if (entry == null || entry.ownerId != author.id) {
+                return@suspendTransaction ShareResult.NotFound
+            }
+            SharingTable.insert(
+                SharingPayload(
+                    postId = post,
+                    postAuthorId = author.id,
+                    sharedUserId = authorization.id,
+                ),
+            )
+            ShareResult.Success
+        }
+    }
+
     sealed interface DetailsResult {
         data object Unauthorized : DetailsResult
         data object NotFound : DetailsResult
@@ -32,7 +74,7 @@ object CommunityService {
             val post = detailsFromEntries(
                 context = context,
                 fromId = authorization.id,
-                entries = listOf(entry),
+                postEntries = listOf(entry),
             ).first()
             val replies = replies(
                 context = context,
@@ -482,9 +524,13 @@ object CommunityService {
                 limit = 100,
                 withDeleted = false,
                 withPrivate = false,
+                includeSharing = true,
             )
         }
-        val posts = detailsFromEntries(context, authorization.id, entries)
+        val sharingEntries = suspendTransaction(context.database) {
+            SharingTable.selectByPostIds(postEntries.map { entry -> entry.id }, ids)
+        }
+        val posts = detailsFromEntries(context, authorization.id, postEntries, sharingEntries)
             .map { post -> post as Plain }
         val nextId = posts.lastOrNull()?.id?.toCursorId()
         val cursor = Cursor(
@@ -543,7 +589,7 @@ object CommunityService {
         val posts = detailsFromEntries(
             context = context,
             fromId = authorization.id,
-            entries = entries,
+            postEntries = entries,
         )
         val nextId = posts.lastOrNull()?.id?.toCursorId()
         val cursor = Cursor(
@@ -757,7 +803,7 @@ object CommunityService {
         val details = detailsFromEntries(
             context = context,
             fromId = fromId,
-            entries = entries.filterNotNull(),
+            postEntries = entries.filterNotNull(),
         ).iterator()
         return entries.map { entry ->
             if (entry == null) {
@@ -771,9 +817,11 @@ object CommunityService {
     suspend fun detailsFromEntries(
         context: AppContext,
         fromId: UserId,
-        entries: List<CommunityPostsTable.Entry>,
+        postEntries: List<CommunityPostsTable.Entry>,
+        sharingEntries: List<SharingEntry> = emptyList(),
     ): List<CommunityPostDetails> {
         val postIds = entries.map { entry -> entry.id }
+        // TODO: reimplement sharing
         val ownerIds = entries.mapNotNull { entry ->
             when (entry) {
                 is Plain -> entry.ownerId
@@ -792,17 +840,19 @@ object CommunityService {
         val users = UsersService.detailsFromIds(
             context = context,
             fromId = fromId,
-            ids = (ownerIds + replyUserIds.flatten()).distinct(),
+            ids = (ownerIds + replyUserIds.flatten() + sharingUserIds).distinct(),
         )
         val entities = entitiesFromPostIds(context, fromId, postIds)
         val replyUserIdsIterator = replyUserIds.iterator()
-        return entries.map { entry ->
+        return postEntries.map { entry ->
             val replyUserIds = replyUserIdsIterator.next()
             entry.toPost(
                 replyPreviews = replyUserIds.map { id -> users.getValue(id) },
                 ownerIfPlain = { entry -> users.getValue(entry.ownerId) },
                 entitiesIfPlain = { entry -> entities[entry.id].orEmpty() },
                 newUnreadId = newUnreads[entry.id],
+                // todo: strange
+                sharingBy = sharingByPostId[entry.id].orEmpty().distinct().map { id -> users.getValue(id) },
             )
         }
     }
@@ -840,6 +890,8 @@ object CommunityService {
         entitiesIfPlain: (
             entry: CommunityPostsTable.Entry.Plain,
         ) -> RichDetails.Entities,
+        // TODO: remove default
+        sharingBy: List<UserDetails> = emptyList(),
     ): CommunityPostDetails = when (this) {
         is Plain -> CommunityPostDetails.Plain(
             id = id,
@@ -854,6 +906,7 @@ object CommunityService {
             ),
             owner = ownerIfPlain(this),
             edited = edited,
+            sharingBy = sharingBy,
         )
 
         is Deleted -> CommunityPostDetails.Deleted(
@@ -863,6 +916,7 @@ object CommunityService {
             private = private,
             replyPreviews = replyPreviews,
             newUnreadId = newUnreadId,
+            sharingBy = sharingBy,
         )
     }
 }

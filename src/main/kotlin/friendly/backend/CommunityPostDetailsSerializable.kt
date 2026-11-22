@@ -12,6 +12,7 @@ sealed interface CommunityPostDetailsSerializable {
     val private: Boolean
     val replyPreviews: List<UserDetailsSerializable>
     val newUnreadId: CommunityPostIdSerializable?
+    val sharedBy: List<UserDetailsSerializable>
 
     fun typed(): CommunityPostDetails
 
@@ -24,7 +25,9 @@ sealed interface CommunityPostDetailsSerializable {
         override val private: Boolean,
         override val replyPreviews: List<UserDetailsSerializable>,
         override val newUnreadId: CommunityPostIdSerializable?,
+        override val sharedBy: List<UserDetailsSerializable>,
         val rich: RichDetailsSerializable,
+        val text: CommunityPostTextSerializable,
         val owner: UserDetailsSerializable,
         val edited: Boolean,
     ) : CommunityPostDetailsSerializable {
@@ -38,7 +41,9 @@ sealed interface CommunityPostDetailsSerializable {
                     preview.typed()
                 },
                 newUnreadId = newUnreadId?.typed(),
+                sharedBy = sharedBy.map { user -> user.typed() },
                 rich = rich.typed(),
+                text = text.typed(),
                 owner = owner.typed(),
                 edited = edited,
             )
@@ -53,6 +58,7 @@ sealed interface CommunityPostDetailsSerializable {
         override val private: Boolean,
         override val replyPreviews: List<UserDetailsSerializable>,
         override val newUnreadId: CommunityPostIdSerializable?,
+        override val sharedBy: List<UserDetailsSerializable>,
     ) : CommunityPostDetailsSerializable {
         override fun typed(): CommunityPostDetails.Deleted =
             CommunityPostDetails.Deleted(
@@ -64,6 +70,7 @@ sealed interface CommunityPostDetailsSerializable {
                     preview.typed()
                 },
                 newUnreadId = newUnreadId?.typed(),
+                sharedBy = sharedBy.map { user -> user.typed() },
             )
     }
 }
