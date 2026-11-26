@@ -16,7 +16,7 @@ object EmailService {
         localeCode: LocaleCode,
     ): LinkResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return Unauthorized }
         return suspendTransaction(context.database) {
             val emailOwnerId = EmailsTable.select(email)
@@ -63,7 +63,7 @@ object EmailService {
         code: ConfirmationCode,
     ): ConfirmResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return Unauthorized }
         return suspendTransaction(context.database) {
             val entry = ConfirmationCodesTable.select(authorization.id)
@@ -104,7 +104,7 @@ object EmailService {
         authorization: Authorization,
     ): UnlinkResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return Unauthorized }
         return suspendTransaction(context.database) {
             EmailsTable.delete(authorization.id)

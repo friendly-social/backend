@@ -15,16 +15,23 @@ import org.jetbrains.exposed.v1.r2dbc.update
 object TokensTable : Table("tokens") {
     private val tokenColumn = varchar("token", Token.Length)
     private val ownerIdColumn = long("owner_id")
+    private val permissionColumn =
+        enumerationByName<TokenPermissionEntry>("permission", length = 32)
 
     private val firebaseTokenColumn =
         varchar("firebase_token", FirebaseToken.MaxLength).nullable()
 
     override val primaryKey = PrimaryKey(tokenColumn, ownerIdColumn)
 
-    suspend fun insert(token: Token, ownerId: UserId) {
+    suspend fun insert(
+        token: Token,
+        permission: TokenPermission,
+        ownerId: UserId,
+    ) {
         insert { statement ->
             statement[tokenColumn] = token.string
             statement[ownerIdColumn] = ownerId.long
+            statement[permissionColumn] = permission.entry()
         }
     }
 
@@ -49,13 +56,11 @@ object TokensTable : Table("tokens") {
         }
     }
 
-    suspend fun exists(token: Token, ownerId: UserId): Boolean {
-        val entry = selectAll().where(
+    suspend fun select(token: Token, ownerId: UserId): Entry? =
+        selectAll().where(
             (tokenColumn eq token.string) and
                 (ownerIdColumn eq ownerId.long),
-        ).firstOrNull()
-        return entry != null
-    }
+        ).firstOrNull()?.toEntry()
 
     suspend fun select(ownerId: UserId): List<Entry> = selectAll()
         .where(ownerIdColumn eq ownerId.long)
@@ -70,14 +75,16 @@ object TokensTable : Table("tokens") {
     data class Entry(
         val ownerId: UserId,
         val token: Token,
+        val permission: TokenPermission,
         val firebaseToken: FirebaseToken? = null,
     )
 
     private fun ResultRow.toEntry(): Entry {
         val ownerId = UserId(this[ownerIdColumn])
         val token = Token.orThrow(this[tokenColumn])
+        val permission = this[permissionColumn].typed()
         val firebaseToken = this[firebaseTokenColumn]
             ?.let(FirebaseToken::orThrow)
-        return Entry(ownerId, token, firebaseToken)
+        return Entry(ownerId, token, permission, firebaseToken)
     }
 }

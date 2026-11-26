@@ -13,7 +13,7 @@ object NetworkService {
         authorization: Authorization,
     ): DetailsResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Read)
             .onFailure { return DetailsResult.Unauthorized }
         val friendDetails = FriendsService
             .list(context, authorization.id)

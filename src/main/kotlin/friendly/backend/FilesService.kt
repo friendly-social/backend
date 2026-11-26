@@ -62,8 +62,10 @@ object FilesService {
                 when (result) {
                     InsufficientStorage ->
                         PreuploadResult.InsufficientStorage
+
                     Fail ->
                         PreuploadResult.Fail
+
                     Ok -> {
                         FilesPreuploadTable.complete(id)
                         PreuploadResult.Ok(descriptor)
@@ -186,7 +188,7 @@ object FilesService {
         source: ByteReadChannel,
     ): UploadResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return Unauthorized }
         return suspendTransaction(context.database) tx@{
             val instant = context.clock.now()
@@ -208,6 +210,7 @@ object FilesService {
                     )
                     return@tx UploadResult.InsufficientStorage
                 }
+
                 is Ok -> reserveResult.id
             }
             val descriptor = FileDescriptor(id, accessHash)
@@ -221,8 +224,10 @@ object FilesService {
                 when (result) {
                     InsufficientStorage ->
                         UploadResult.InsufficientStorage
+
                     Fail ->
                         UploadResult.Fail
+
                     Ok -> {
                         FilesTable.complete(id)
                         UploadResult.Ok(descriptor)
@@ -244,6 +249,7 @@ object FilesService {
             data object ServicePerDay : InsufficientStorage
             data object ServiceOverall : InsufficientStorage
         }
+
         data class Ok(val id: FileId) : ReserveFileResult
     }
 
@@ -331,8 +337,10 @@ object FilesService {
             File -> return
             UserPerDay ->
                 AlertPayload.Limit.FilesUserSizePerDay(instant, userId)
+
             ServicePerDay ->
                 AlertPayload.Limit.FilesServiceSizePerDay(instant)
+
             ServiceOverall ->
                 AlertPayload.Limit.FilesServiceSizeOverall(instant)
         }

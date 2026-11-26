@@ -11,12 +11,14 @@ object AuthService {
     suspend fun authorize(
         context: AppContext,
         authorization: Authorization,
+        permission: TokenPermission,
     ): AuthorizeResult {
         val token = authorization.token
         val userId = authorization.id
-        return suspendTransaction(context.database) {
-            val exists = TokensTable.exists(token, userId)
-            if (exists) {
+        return suspendTransaction(context.database) t@{
+            val entry = TokensTable.select(token, userId)
+                ?: return@t Failure
+            if (permission in entry.permission) {
                 AuthorizeResult.Success
             } else {
                 AuthorizeResult.Failure
@@ -32,6 +34,7 @@ object AuthService {
     suspend fun email(
         context: AppContext,
         email: Email,
+        permission: TokenPermission,
         localeCode: LocaleCode,
     ): EmailResult {
         return suspendTransaction(context.database) {
@@ -39,20 +42,26 @@ object AuthService {
             if (ownerId == null) {
                 return@suspendTransaction UnknownEmail
             }
-            val previousEntry = LoginCodesTable.select(email)
+            val previousEntry = LoginCodesTable.select(email, permission)
             if (previousEntry != null) {
                 val now = context.clock.now()
                 val isCodeActive = now < previousEntry.expiration.instant
                 if (isCodeActive) {
                     return@suspendTransaction Success
                 }
-                LoginCodesTable.delete(email)
+                LoginCodesTable.delete(email, permission)
             }
             val now = context.clock.now()
             val loginCode = LoginCode.random(context.random)
             val expiration = LoginCodeExpiration.createdNow(now)
-            LoginCodesTable.insert(email, loginCode, expiration)
-            AuthMailService.send(context, email, localeCode, loginCode)
+            LoginCodesTable.insert(email, loginCode, permission, expiration)
+            AuthMailService.send(
+                context = context,
+                email = email,
+                localeCode = localeCode,
+                loginCode = loginCode,
+                permission = permission,
+            )
             Success
         }
     }
@@ -69,29 +78,31 @@ object AuthService {
     suspend fun login(
         context: AppContext,
         email: Email,
+        permission: TokenPermission,
         code: LoginCode,
     ): LoginResult {
-        return suspendTransaction(context.database) {
+        return suspendTransaction(context.database) t@{
             val ownerId = EmailsTable.select(email)
-                ?: return@suspendTransaction LoginResult.InvalidCode
-            val entry = LoginCodesTable.select(email)
-                ?: return@suspendTransaction LoginResult.InvalidCode
+                ?: return@t LoginResult.InvalidCode
+            val entry = LoginCodesTable.select(email, permission)
+                ?: return@t LoginResult.InvalidCode
             val now = context.clock.now()
             if (now > entry.expiration.instant) {
-                return@suspendTransaction LoginResult.InvalidCode
+                return@t LoginResult.InvalidCode
             }
             if (entry.attempts.int == LoginCodeAttempts.Max) {
-                return@suspendTransaction LoginResult.InvalidCode
+                return@t LoginResult.InvalidCode
             }
             if (entry.code != code) {
                 LoginCodesTable.updateAttempts(
                     email = email,
+                    permission = permission,
                     attempts = entry.attempts.incrementOrThrow(),
                 )
-                return@suspendTransaction LoginResult.InvalidCode
+                return@t LoginResult.InvalidCode
             }
-            LoginCodesTable.delete(email)
-            val token = TokensService.add(context, ownerId)
+            LoginCodesTable.delete(email, permission)
+            val token = TokensService.add(context, ownerId, permission)
             val ids = listOf(ownerId)
             val details = UsersService.detailsLegacy(
                 context,

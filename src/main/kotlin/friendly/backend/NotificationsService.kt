@@ -92,7 +92,7 @@ object NotificationsService {
         id: NotificationId,
     ): DetailsResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Read)
             .onFailure { return Unauthorized }
         return suspendTransaction(context.database) {
             val notification = NotificationsTable.selectById(id)
@@ -111,6 +111,7 @@ object NotificationsService {
                         ?: error("User is required to be found")
                     NotificationDetails.NewRequest(from, notification.isMutual)
                 }
+
                 is NewReply -> {
                     val post = CommunityService.detailsFromIds(
                         context = context,

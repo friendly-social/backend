@@ -28,7 +28,7 @@ object TokensService {
                 avatar = avatar,
                 socialLink = socialLink,
             )
-            TokensTable.insert(token, id)
+            TokensTable.insert(token, Write, id)
             GenerateResult(token, id, accessHash)
         }
     }
@@ -45,10 +45,14 @@ object TokensService {
         )
     }
 
-    suspend fun add(context: AppContext, id: UserId): Token {
+    suspend fun add(
+        context: AppContext,
+        id: UserId,
+        permission: TokenPermission,
+    ): Token {
         val token = Token.random(context.random)
         return suspendTransaction(context.database) {
-            TokensTable.insert(token, id)
+            TokensTable.insert(token, permission, id)
             token
         }
     }

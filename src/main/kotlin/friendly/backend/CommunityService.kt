@@ -19,7 +19,7 @@ object CommunityService {
         descriptor: CommunityPostDescriptor,
     ): DetailsResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Read)
             .onFailure { return Unauthorized }
         return suspendTransaction(context.database) {
             val entry = CommunityPostsTable.selectByDescriptor(
@@ -58,6 +58,7 @@ object CommunityService {
         data object NotFound : PostResult
         data class EntityNotAllowed(val notAllowed: RichEntityNotAllowed) :
             PostResult
+
         data class Success(val details: CommunityPostDetails.Plain) : PostResult
     }
 
@@ -69,7 +70,7 @@ object CommunityService {
         payload: CommunityPostPayload,
     ): PostResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return Unauthorized }
         val (rich, replyTo) = payload
         val replyToNotFound = suspendTransaction(context.database) t@{
@@ -198,6 +199,7 @@ object CommunityService {
                 is Broken -> {
                     isBroken = true
                 }
+
                 is Ok -> {
                     result = block(thread.replyTo)
                 }
@@ -407,7 +409,7 @@ object CommunityService {
         cursorId: CursorId?,
     ): RepliesResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Read)
             .onFailure { return Unauthorized }
         val after = cursorId?.toCommunityPostId { return CursorInvalid }
         val noPost = suspendTransaction(context.database) {
@@ -449,7 +451,7 @@ object CommunityService {
     ): ListResult {
         val before = cursorId?.toCommunityPostId { return CursorInvalid }
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Read)
             .onFailure { return Unauthorized }
         val friends = FriendsService.listIds(context, authorization.id)
         val ids = friends + authorization.id
@@ -487,7 +489,7 @@ object CommunityService {
     ): FromResult {
         val before = cursorId?.toCommunityPostId { return CursorInvalid }
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Read)
             .onFailure { return Unauthorized }
         val user = UsersService.details(
             context = context,
@@ -540,7 +542,7 @@ object CommunityService {
         id: CommunityPostId,
     ): DeleteResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return Unauthorized }
 
         suspend fun transaction(): DeleteResult {
@@ -594,7 +596,7 @@ object CommunityService {
         rich: Field<CommunityPostRichPayload>?,
     ): EditResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return Unauthorized }
         val post = suspendTransaction(context.database) {
             CommunityPostsTable.selectById(
@@ -610,6 +612,7 @@ object CommunityService {
         } else {
             null
         }
+
         suspend fun transaction(): EditResult {
             CommunityPostsTable.update(id, authorization.id, markdown)
             if (rich != null) {
@@ -645,7 +648,7 @@ object CommunityService {
         accessHash: CommunityPostAccessHash,
     ): VisitResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return Unauthorized }
         return suspendTransaction(context.database) t@{
             val post = CommunityPostsTable.selectById(
@@ -813,6 +816,7 @@ object CommunityService {
             owner = ownerIfPlain(this),
             edited = edited,
         )
+
         is Deleted -> CommunityPostDetails.Deleted(
             id = id,
             accessHash = accessHash,

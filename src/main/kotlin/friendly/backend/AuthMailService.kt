@@ -8,6 +8,7 @@ object AuthMailService {
         email: Email,
         localeCode: LocaleCode,
         loginCode: LoginCode,
+        permission: TokenPermission,
     ) {
         val locale = AuthMailLocale.of(localeCode)
         val javaClass = AuthMailService::class.java
@@ -20,7 +21,7 @@ object AuthMailService {
         Smtp2goService.send(
             context = context,
             to = listOf(email),
-            subject = locale.subject(dashed),
+            subject = locale.subject(dashed, permission),
             html = EmailHtml(html),
         )
     }

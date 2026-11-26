@@ -16,7 +16,7 @@ object ActivityService {
         cursorId: CursorId?,
     ): ListResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Read)
             .onFailure { return Unauthorized }
         val before = cursorId?.toActivityId {
             return CursorInvalid
@@ -53,7 +53,7 @@ object ActivityService {
         authorization: Authorization,
     ): NewUnreadsResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Read)
             .onFailure { return Unauthorized }
         return suspendTransaction(context.database) {
             val activityId = ActivityNewUnreadsTable.select(authorization.id)
@@ -75,7 +75,7 @@ object ActivityService {
         authorization: Authorization,
     ): AcknowledgeUnreadsResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return Unauthorized }
         return suspendTransaction(context.database) {
             ActivityNewUnreadsTable.deleteByUserId(authorization.id)
@@ -93,7 +93,7 @@ object ActivityService {
         authorization: Authorization,
     ): ReadAllResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return Unauthorized }
         return suspendTransaction(context.database) {
             ActivityTable.markAllAsRead(authorization.id)
@@ -114,7 +114,7 @@ object ActivityService {
         id: ActivityId,
     ): ReadResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return Unauthorized }
         return suspendTransaction(context.database) {
             val activity = ActivityTable.selectById(listOf(id)).first()
@@ -144,6 +144,7 @@ object ActivityService {
                     entry.postId,
                     commonDenominators.getValue(entry.id),
                 )
+
                 is NewRequest -> emptyList()
                 is Mention -> listOf(entry.postId)
             }
@@ -172,6 +173,7 @@ object ActivityService {
                     isRead = entry.isRead,
                     post = posts.next() as Plain,
                 )
+
                 is IndirectReplies -> ActivityDetails.IndirectReplies(
                     id = entry.id,
                     instant = entry.instant,
@@ -183,6 +185,7 @@ object ActivityService {
                         "Post can only be null if they have no replies",
                     ),
                 )
+
                 is NewRequest -> ActivityDetails.NewRequest(
                     id = entry.id,
                     instant = entry.instant,
@@ -190,6 +193,7 @@ object ActivityService {
                     from = users.getValue(entry.fromId),
                     isMutual = entry.isMutual,
                 )
+
                 is Mention -> ActivityDetails.Mention(
                     id = entry.id,
                     instant = entry.instant,

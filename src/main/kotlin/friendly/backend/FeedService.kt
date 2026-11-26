@@ -15,7 +15,7 @@ object FeedService {
         authorization: Authorization,
     ): QueueResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Read)
             .onFailure { return QueueResult.Unauthorized }
         val outgoing = suspendTransaction(context.database) {
             FriendsTable

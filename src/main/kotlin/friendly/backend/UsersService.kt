@@ -35,6 +35,7 @@ object UsersService {
                     AlertsService.post(context, alert)
                     null
                 }
+
                 is Ok -> result.descriptor
             }
         } else {
@@ -68,7 +69,7 @@ object UsersService {
         descriptor: DetailsDescriptor,
     ): DetailsResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Read)
             .onFailure { return DetailsResult.Unauthorized }
         val descriptorId = when (descriptor) {
             is Self -> authorization.id
@@ -228,7 +229,7 @@ object UsersService {
         socialLink: Field<SocialLink?>?,
     ): EditResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return Unauthorized }
         return suspendTransaction(context.database) {
             UsersTable.update(

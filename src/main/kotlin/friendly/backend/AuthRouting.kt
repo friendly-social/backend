@@ -68,14 +68,24 @@ object AuthRouting {
     }
 
     @Serializable
-    private data class EmailBody(val email: EmailSerializable)
+    private data class EmailBody(
+        val email: EmailSerializable,
+        val permission: TokenPermissionSerializable =
+            TokenPermission.Write.serializable(),
+    )
 
     fun email(context: AppContext) {
         context.routing.post("/auth/email") {
             val localeCode = call.localeCode()
             val body = call.receive<EmailBody>()
             val email = body.email.typed()
-            val result = AuthService.email(context, email, localeCode)
+            val permission = body.permission.typed()
+            val result = AuthService.email(
+                context = context,
+                email = email,
+                permission = permission,
+                localeCode = localeCode,
+            )
             when (result) {
                 UnknownEmail -> call.respond(HttpStatusCode.Unauthorized)
                 Success -> call.respond(HttpStatusCode.OK)
@@ -87,6 +97,8 @@ object AuthRouting {
     private data class LoginBody(
         val email: EmailSerializable,
         val code: LoginCodeSerializable,
+        val permission: TokenPermissionSerializable =
+            TokenPermission.Write.serializable(),
     )
 
     @Serializable
@@ -99,9 +111,11 @@ object AuthRouting {
     fun login(context: AppContext) {
         context.routing.post("/auth/login") {
             val body = call.receive<LoginBody>()
+            val permission = body.permission.typed()
             val result = AuthService.login(
                 context = context,
                 email = body.email.typed(),
+                permission = permission,
                 code = body.code.typed(),
             )
             when (result) {

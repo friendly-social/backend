@@ -19,7 +19,7 @@ object FriendsService {
         authorization: Authorization,
     ): GenerateResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return GenerateResult.Unauthorized }
         return suspendTransaction(context.database) {
             val previousEntry = FriendTokensTable.select(authorization.id)
@@ -43,7 +43,7 @@ object FriendsService {
         authorization: Authorization,
     ): GenerateResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return GenerateResult.Unauthorized }
         return suspendTransaction(context.database) {
             generateForce(context, authorization.id)
@@ -73,7 +73,7 @@ object FriendsService {
         token: FriendToken,
     ): AddResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return AddResult.Unauthorized }
         if (addViaPermanentLink(context, authorization, token)) {
             return Success
@@ -207,7 +207,7 @@ object FriendsService {
         userAccessHash: UserAccessHash,
     ): RequestResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return RequestResult.Unauthorized }
         if (userId == authorization.id) {
             return Success
@@ -269,7 +269,7 @@ object FriendsService {
         userAccessHash: UserAccessHash,
     ): DeclineResult {
         AuthService
-            .authorize(context, authorization)
+            .authorize(context, authorization, Write)
             .onFailure { return DeclineResult.Unauthorized }
         if (userId == authorization.id) {
             return Success

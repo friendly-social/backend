@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.datetime.timestamp
 import org.jetbrains.exposed.v1.r2dbc.deleteWhere
@@ -16,36 +17,54 @@ object LoginCodesTable : Table("login_codes") {
     private val codeColumn = integer("code")
     private val expirationColumn = timestamp("expiration")
     private val attemptsColumn = integer("attempts").default(0)
+    private val permissionColumn =
+        enumerationByName<TokenPermissionEntry>("permission", length = 32)
 
-    override val primaryKey = PrimaryKey(emailColumn)
+    override val primaryKey = PrimaryKey(emailColumn, permissionColumn)
 
     suspend fun insert(
         email: Email,
         code: LoginCode,
+        permission: TokenPermission,
         expiration: LoginCodeExpiration,
     ) {
         insert { statement ->
             statement[emailColumn] = email.string
             statement[codeColumn] = code.int
+            statement[permissionColumn] = permission.entry()
             statement[expirationColumn] = expiration.instant
         }
     }
 
-    suspend fun select(email: Email): Entry? = selectAll()
-        .where { (emailColumn eq email.string) }
-        .map { row -> row.toEntry() }
-        .firstOrNull()
+    suspend fun select(email: Email, permission: TokenPermission): Entry? =
+        selectAll()
+            .where {
+                (emailColumn eq email.string) and
+                    (permissionColumn eq permission.entry())
+            }
+            .map { row -> row.toEntry() }
+            .firstOrNull()
 
-    suspend fun updateAttempts(email: Email, attempts: LoginCodeAttempts) {
+    suspend fun updateAttempts(
+        email: Email,
+        permission: TokenPermission,
+        attempts: LoginCodeAttempts,
+    ) {
         update(
-            where = { emailColumn eq email.string },
+            where = {
+                (emailColumn eq email.string) and
+                    (permissionColumn eq permission.entry())
+            },
         ) { statement ->
             statement[attemptsColumn] = attempts.int
         }
     }
 
-    suspend fun delete(email: Email) {
-        deleteWhere { emailColumn eq email.string }
+    suspend fun delete(email: Email, permission: TokenPermission) {
+        deleteWhere {
+            (emailColumn eq email.string) and
+                (permissionColumn eq permission.entry())
+        }
     }
 
     data class Entry(
