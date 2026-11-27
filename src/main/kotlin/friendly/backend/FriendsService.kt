@@ -310,7 +310,7 @@ object FriendsService {
         accessHash: UserAccessHash,
     ): UserDetails? {
         val user = UsersService
-            .details(context, authorization.id, listOf(id))
+            .detailsFromIds(context, authorization.id, listOf(id))
             .values.singleOrNull()
             ?: return null
         if (accessHash != user.accessHash) {
@@ -366,14 +366,25 @@ object FriendsService {
 
     suspend fun areFriends(
         context: AppContext,
-        first: UserId,
-        second: UserId,
-    ): Boolean {
-        val descriptor = FriendsTable.Descriptor(first, second)
-        return suspendTransaction(context.database) {
-            FriendsTable.select(
-                descriptors = listOf(descriptor, descriptor.swap()),
-            )
-        }.all { entry -> entry?.decision == Request }
+        fromId: UserId,
+        ids: List<UserId>,
+    ): Map<UserId, Boolean> = suspendTransaction(context.database) {
+        val allIds = listOf(fromId) + ids
+        val entries = FriendsTable.select(
+            fromIds = allIds,
+            toIds = allIds,
+        )
+        val outgoingEntries = entries
+            .filter { entry -> entry.fromId == fromId }
+            .associateBy { entry -> entry.toId }
+        val incomingEntries = entries
+            .filter { entry -> entry.toId == fromId }
+            .associateBy { entry -> entry.fromId }
+        ids.associate { id ->
+            val outgoingRequest = outgoingEntries[id]?.decision == Request
+            val incomingRequest = incomingEntries[id]?.decision == Request
+            val friends = outgoingRequest && incomingRequest
+            id to friends
+        }
     }
 }

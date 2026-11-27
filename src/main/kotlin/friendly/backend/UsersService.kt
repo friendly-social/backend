@@ -107,7 +107,7 @@ object UsersService {
         context: AppContext,
         fromId: UserId,
         descriptor: UserDescriptor,
-    ): UserDetails? = details(
+    ): UserDetails? = detailsFromIds(
         context = context,
         fromId = fromId,
         ids = listOf(descriptor.id),
@@ -145,7 +145,7 @@ object UsersService {
         }
     }
 
-    suspend fun details(
+    suspend fun detailsFromIds(
         context: AppContext,
         fromId: UserId,
         ids: List<UserId>,

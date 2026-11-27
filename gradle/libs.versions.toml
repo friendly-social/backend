@@ -14,6 +14,7 @@ firebase-admin = "9.7.1"
 r2dbc = "1.0.1.RELEASE"
 emoji-java = "5.1.1"
 jemoji = "2.1.0"
+commonmark = "0.32.0"
 
 [libraries]
 
@@ -49,6 +50,8 @@ aqueue = { module = "me.y9san9.aqueue:core", version.ref = "aqueue" }
 graceful-scope = { module = "me.y9san9.graceful:graceful-scope", version.ref = "graceful-scope" }
 
 jemoji = { module = "net.fellbaum:jemoji", version.ref = "jemoji" }
+
+commonmark = { module = "org.commonmark:commonmark", version.ref = "commonmark" }
 
 [plugins]
 

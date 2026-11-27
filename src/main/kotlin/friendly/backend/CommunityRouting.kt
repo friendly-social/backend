@@ -6,7 +6,6 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.SerializationException
 
 object CommunityRouting {
     @Serializable
@@ -81,44 +80,23 @@ object CommunityRouting {
             upstream = upstream.map { post -> post.serializable() },
         )
 
-    @Serializable
-    data class PostBody(
-        val text: CommunityPostTextSerializable,
-        val replyTo: CommunityPostDescriptorSerializable? = null,
-        /**
-         * True when client thinks it is about to continue thread.
-         *
-         * Client may have stale data, and thread could have gone further
-         * without it received updates. In that case, if client says it wants to
-         * continue thread, it will be continued as if client saw these updates
-         * and appended their message as last.
-         *
-         * If thread was split into multiple threads, message is sent as a
-         * direct ancestor of [replyTo].
-         */
-        val continueThread: Boolean = false,
-    )
-
     fun post(context: AppContext) {
         context.routing.post("/community") {
             val authorization = call.authorization()
-            val body = call.receive<PostBody>()
-            if (body.continueThread && body.replyTo == null) {
-                throw SerializationException(
-                    "Can't continue thread if not replying",
-                )
-            }
+            val payload = call.receive<CommunityPostPayloadSerializable>()
             val result = CommunityService.post(
                 context = context,
                 authorization = authorization,
-                text = body.text.typed(),
-                replyTo = body.replyTo?.typed(),
-                continueThread = body.continueThread,
+                payload = payload.typed(),
             )
             when (result) {
                 is Unauthorized -> call.respond(HttpStatusCode.Unauthorized)
                 is NotFound -> call.respond(HttpStatusCode.NotFound)
-                is Success -> call.respond(result.descriptor.serializable())
+                is EntityNotAllowed -> call.respond(
+                    status = HttpStatusCode.Conflict,
+                    message = result.notAllowed.serializable(),
+                )
+                is Success -> call.respond(result.details.serializable())
             }
         }
     }
@@ -234,7 +212,7 @@ object CommunityRouting {
 
     @Serializable
     data class EditBody(
-        val text: FieldSerializable<CommunityPostTextSerializable>?,
+        val rich: FieldSerializable<CommunityPostRichPayloadSerializable>?,
     )
 
     fun edit(context: AppContext) {
@@ -246,7 +224,7 @@ object CommunityRouting {
                 context = context,
                 authorization = authorization,
                 id = id,
-                text = body.text?.typed { value -> value.typed() },
+                rich = body.rich?.typed { value -> value.typed() },
             )
             when (result) {
                 Unauthorized -> call.respond(HttpStatusCode.Unauthorized)

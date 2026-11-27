@@ -34,9 +34,9 @@ object CommunityPostsTable : Table("community_posts") {
     private val replyToColumn = long("reply_to").nullable()
 
     private val plainOwnerIdColumn = long("plain_owner_id").nullable()
-    private val plainTextColumn = varchar(
-        "plain_text",
-        CommunityPostText.MaxLength,
+    private val plainMarkdownColumn = varchar(
+        "plain_markdown",
+        CommunityPostRichPayload.MaxLength,
     ).nullable()
     private val plainEditedColumn = bool("plain_edited")
         .default(false).nullable()
@@ -46,7 +46,7 @@ object CommunityPostsTable : Table("community_posts") {
     suspend fun insert(
         accessHash: CommunityPostAccessHash,
         ownerId: UserId,
-        text: CommunityPostText,
+        markdown: String,
         instant: Instant,
         replyTo: CommunityPostId?,
     ): CommunityPostId {
@@ -54,7 +54,7 @@ object CommunityPostsTable : Table("community_posts") {
             statement[accessHashColumn] = accessHash.string
             statement[instantColumn] = instant
             statement[plainOwnerIdColumn] = ownerId.long
-            statement[plainTextColumn] = text.string
+            statement[plainMarkdownColumn] = markdown
             statement[replyToColumn] = replyTo?.long
         }
         return CommunityPostId(statement[idColumn])
@@ -213,23 +213,23 @@ object CommunityPostsTable : Table("community_posts") {
     ) { statement ->
         statement[typeColumn] = Type.Deleted
         statement[plainOwnerIdColumn] = null
-        statement[plainTextColumn] = null
+        statement[plainMarkdownColumn] = null
         statement[plainEditedColumn] = null
     } > 0
 
     suspend fun update(
         id: CommunityPostId,
         ownerId: UserId,
-        text: Field<CommunityPostText>?,
+        markdown: Field<String>?,
     ): Boolean {
-        if (nothingChanged(text)) {
+        if (nothingChanged(markdown)) {
             return true
         }
         return update({
             (idColumn eq id.long) and (plainOwnerIdColumn eq ownerId.long)
         }) { statement ->
-            if (text != null) {
-                statement[plainTextColumn] = text.value.string
+            if (markdown != null) {
+                statement[plainMarkdownColumn] = markdown.value
             }
             statement[plainEditedColumn] = true
         } > 0
@@ -264,7 +264,7 @@ object CommunityPostsTable : Table("community_posts") {
             override val instant: Instant,
             override val ownerId: UserId,
             override val replyTo: CommunityPostId?,
-            val text: CommunityPostText,
+            val markdown: String,
             val edited: Boolean,
         ) : Entry
 
@@ -291,7 +291,7 @@ object CommunityPostsTable : Table("community_posts") {
                 instant = instant,
                 replyTo = replyTo,
                 ownerId = UserId(this[plainOwnerIdColumn]!!),
-                text = CommunityPostText.orThrow(this[plainTextColumn]!!),
+                markdown = this[plainMarkdownColumn]!!,
                 edited = this[plainEditedColumn]!!,
             )
             Deleted -> Entry.Deleted(

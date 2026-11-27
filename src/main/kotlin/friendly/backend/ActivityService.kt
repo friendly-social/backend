@@ -1,5 +1,6 @@
 package friendly.backend
 
+import net.fellbaum.jemoji.EmojiManager
 import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
 
 object ActivityService {
@@ -156,7 +157,11 @@ object ActivityService {
         val posts = CommunityService
             .detailsFromIds(context, fromId, postIds, withDeleted = true)
             .iterator()
-        val users = UsersService.details(context, fromId, userIds.distinct())
+        val users = UsersService.detailsFromIds(
+            context,
+            fromId,
+            userIds.distinct(),
+        )
         return entries.map { entry ->
             when (entry) {
                 is Reply -> ActivityDetails.NewReply(
@@ -252,11 +257,11 @@ object ActivityService {
         context: AppContext,
         fromId: UserId,
         postId: CommunityPostId,
-        text: CommunityPostText,
+        markdown: String,
         replyToOwnerId: UserId,
     ) {
         suspendTransaction(context.database) t@{
-            if (text.isOnlyEmojis) return@t
+            if (EmojiManager.isEmoji(markdown)) return@t
             val upstream = CommunityPostsPathTable.selectUpstream(postId)
             val rootId = upstream.getOrElse(0) { return@t }
             val alreadyNotified = ActivityTable
@@ -341,7 +346,7 @@ object ActivityService {
         context: AppContext,
         fromId: UserId,
         id: CommunityPostId,
-        text: CommunityPostText,
+        rich: CommunityPostRichPayload,
         replyTo: CommunityPostsTable.Entry?,
     ) {
         suspendTransaction(context.database) t@{
@@ -354,7 +359,7 @@ object ActivityService {
                 context = context,
                 fromId = fromId,
                 postId = id,
-                text = text,
+                markdown = rich.markdown,
                 replyToOwnerId = replyToOwnerId,
             )
         }

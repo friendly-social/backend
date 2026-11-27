@@ -44,7 +44,7 @@ object FeedService {
         val neighboringIds = neighboringNetworkRaw
             .flatMap { (_, fromId, toId) -> listOf(fromId, toId) }
         val extendedIds = extendedNetworkRaw.map { (_, _, toId) -> toId }
-        val users = UsersService.details(
+        val users = UsersService.detailsFromIds(
             context = context,
             fromId = authorization.id,
             ids = (neighboringIds + extendedIds).distinct(),

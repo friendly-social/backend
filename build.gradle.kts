@@ -50,5 +50,6 @@ dependencies {
     implementation(libs.graceful.scope)
     implementation(libs.firebase.admin)
     implementation(libs.jemoji)
+    implementation(libs.commonmark)
     runtimeOnly(libs.postgres.r2dbc)
 }

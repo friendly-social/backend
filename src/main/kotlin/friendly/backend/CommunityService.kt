@@ -56,7 +56,9 @@ object CommunityService {
     sealed interface PostResult {
         data object Unauthorized : PostResult
         data object NotFound : PostResult
-        data class Success(val descriptor: CommunityPostDescriptor) : PostResult
+        data class EntityNotAllowed(val notAllowed: RichEntityNotAllowed) :
+            PostResult
+        data class Success(val details: CommunityPostDetails.Plain) : PostResult
     }
 
     const val MAX_DEPTH = 1_000
@@ -64,30 +66,30 @@ object CommunityService {
     suspend fun post(
         context: AppContext,
         authorization: Authorization,
-        text: CommunityPostText,
-        replyTo: CommunityPostDescriptor?,
-        continueThread: Boolean,
+        payload: CommunityPostPayload,
     ): PostResult {
-        if (continueThread) {
-            require(replyTo != null)
-        }
         AuthService
             .authorize(context, authorization)
             .onFailure { return Unauthorized }
+        val (rich, replyTo) = payload
         val replyToNotFound = suspendTransaction(context.database) t@{
             if (replyTo == null) return@t false
             CommunityPostsTable
-                .selectByDescriptor(listOf(replyTo), withDeleted = true)
+                .selectByDescriptor(listOf(replyTo.post), withDeleted = true)
                 .first() == null
         }
         if (replyToNotFound) return NotFound
+        val entitiesAllowance = RichService.checkAllowance(
+            context = context,
+            fromId = authorization.id,
+            entities = rich.entities,
+        )
+        if (entitiesAllowance is Fail) {
+            return PostResult.EntityNotAllowed(entitiesAllowance.notAllowed)
+        }
         var notifications: List<NotificationEntry> = emptyList()
         val transaction = suspendTransaction(context.database) {
-            adjustReplyToThreadRestartable(
-                context = context,
-                continueThread = continueThread,
-                replyTo = replyTo?.id,
-            ) t@{ replyTo ->
+            adjustReplyToThreadRestartable(context, replyTo) t@{ replyTo ->
                 notifications = emptyList()
                 val replyToEntry = if (replyTo != null) {
                     CommunityPostsTable
@@ -117,9 +119,13 @@ object CommunityService {
                 val id = CommunityPostsTable.insert(
                     accessHash = accessHash,
                     ownerId = authorization.id,
-                    text = text,
+                    markdown = rich.markdown,
                     instant = now,
                     replyTo = replyTo,
+                )
+                CommunityPostEntitiesTable.insertBatch(
+                    postId = id,
+                    entities = rich.entities,
                 )
                 if (path != null && replyTo != null) {
                     CommunityPostsPathTable.insert(id, path + replyTo)
@@ -135,7 +141,7 @@ object CommunityService {
                     fromId = authorization.id,
                     replyTo = replyToEntry,
                     id = id,
-                    text = text,
+                    rich = rich,
                 )
                 notifications = NotificationsService.onPostCreated(
                     context = context,
@@ -143,8 +149,13 @@ object CommunityService {
                     replyTo = replyToEntry,
                     id = id,
                 )
-                val descriptor = CommunityPostDescriptor(id, accessHash)
-                PostResult.Success(descriptor)
+                val details = detailsFromIds(
+                    context = context,
+                    fromId = authorization.id,
+                    ids = listOf(id),
+                    withDeleted = false,
+                ).first() ?: error("Details are expected after post creation")
+                PostResult.Success(details as Plain)
             }
         }
         NotificationsService.executeEach(context, notifications)
@@ -157,19 +168,18 @@ object CommunityService {
      */
     suspend inline fun <T> adjustReplyToThreadRestartable(
         context: AppContext,
-        continueThread: Boolean,
-        replyTo: CommunityPostId?,
+        replyTo: CommunityPostPayload.ReplyTo?,
         crossinline block: suspend (CommunityPostId?) -> T,
     ): T {
         if (replyTo == null) {
             return block(null)
         }
-        if (!continueThread) {
-            return block(replyTo)
+        if (!replyTo.continueThread) {
+            return block(replyTo.post.id)
         }
         // double-check lock
-        if (checkThread(replyTo) is Broken) {
-            return block(replyTo)
+        if (checkThread(replyTo.post.id) is Broken) {
+            return block(replyTo.post.id)
         }
         var isBroken: Boolean = false
         var result: T? = null
@@ -182,7 +192,7 @@ object CommunityService {
             isBroken = false
             result = null
 
-            val thread = checkThread(replyTo)
+            val thread = checkThread(replyTo.post.id)
             when (thread) {
                 is Broken -> {
                     isBroken = true
@@ -194,7 +204,7 @@ object CommunityService {
         }
         // if broken, no need for serializable transation isolation
         if (isBroken) {
-            return block(replyTo)
+            return block(replyTo.post.id)
         }
         @Suppress("UNCHECKED_CAST")
         return result as T
@@ -485,11 +495,13 @@ object CommunityService {
         ) ?: return NotFound
         val selfPosts = authorization.id == userDescriptor.id
         if (!selfPosts) {
-            val friends = FriendsService.areFriends(
-                context = context,
-                first = authorization.id,
-                second = user.id,
-            )
+            val friends = FriendsService
+                .areFriends(
+                    context = context,
+                    fromId = authorization.id,
+                    ids = listOf(user.id),
+                )
+                .getValue(user.id)
             if (!friends) {
                 return NotFound
             }
@@ -546,6 +558,7 @@ object CommunityService {
             )
             val upstream = CommunityPostsPathTable.selectUpstream(postId = id)
             val nullify = replies.isEmpty()
+            CommunityPostEntitiesTable.deleteByPostId(id)
             if (nullify) {
                 CommunityPostsTable.delete(id)
                 CommunityPostsPathTable.deletePostsById(id)
@@ -577,16 +590,34 @@ object CommunityService {
         context: AppContext,
         authorization: Authorization,
         id: CommunityPostId,
-        text: Field<CommunityPostText>?,
+        rich: Field<CommunityPostRichPayload>?,
     ): EditResult {
         AuthService
             .authorize(context, authorization)
             .onFailure { return Unauthorized }
-        val exists = suspendTransaction(context.database) {
-            CommunityPostsTable.update(id, authorization.id, text)
-        }
-        if (!exists) {
+        val post = suspendTransaction(context.database) {
+            CommunityPostsTable.selectById(
+                ids = listOf(id),
+                withDeleted = false,
+            ).first()
+        } ?: return NotFound
+        if (post.ownerId != authorization.id) {
             return NotFound
+        }
+        val markdown = if (rich != null) {
+            Field(rich.value.markdown)
+        } else {
+            null
+        }
+        suspendTransaction(context.database) {
+            CommunityPostsTable.update(id, authorization.id, markdown)
+            if (rich != null) {
+                CommunityPostEntitiesTable.deleteByPostId(id)
+                CommunityPostEntitiesTable.insertBatch(
+                    postId = id,
+                    entities = rich.value.entities,
+                )
+            }
         }
         return Success
     }
@@ -688,6 +719,7 @@ object CommunityService {
         fromId: UserId,
         entries: List<CommunityPostsTable.Entry>,
     ): List<CommunityPostDetails> {
+        val postIds = entries.map { entry -> entry.id }
         val ownerIds = entries.mapNotNull { entry ->
             when (entry) {
                 is Plain -> entry.ownerId
@@ -695,36 +727,65 @@ object CommunityService {
             }
         }
         val replyUserIds = suspendTransaction(context.database) {
-            CommunityPostsTable.selectReplierIds(
-                ids = entries.map { entry -> entry.id },
-            )
+            CommunityPostsTable.selectReplierIds(postIds)
         }
         val newUnreads = suspendTransaction(context.database) {
             CommunityUnreadsTable.selectTransitiveNewUnreads(
                 userId = fromId,
-                postIds = entries.map { entry -> entry.id },
+                postIds = postIds,
             )
         }
-        val users = UsersService.details(
+        val users = UsersService.detailsFromIds(
             context = context,
             fromId = fromId,
             ids = (ownerIds + replyUserIds.flatten()).distinct(),
         )
+        val entities = entitiesFromPostIds(context, fromId, postIds)
         val replyUserIdsIterator = replyUserIds.iterator()
         return entries.map { entry ->
             val replyUserIds = replyUserIdsIterator.next()
             entry.toPost(
                 replyPreviews = replyUserIds.map { id -> users.getValue(id) },
                 ownerIfPlain = { entry -> users.getValue(entry.ownerId) },
+                entitiesIfPlain = { entry -> entities[entry.id].orEmpty() },
                 newUnreadId = newUnreads[entry.id],
             )
         }
+    }
+
+    suspend fun entitiesFromPostIds(
+        context: AppContext,
+        fromId: UserId,
+        postIds: List<CommunityPostId>,
+    ): Map<CommunityPostId, RichDetails.Entities> {
+        val entitiesEntries = suspendTransaction(context.database) {
+            CommunityPostEntitiesTable
+                .selectByPostIds(postIds)
+                .groupBy(
+                    keySelector = { entry -> entry.postId },
+                    valueTransform = { entry -> entry.entity },
+                )
+        }
+        val entitiesDetails = RichService.detailsFromEntries(
+            context = context,
+            fromId = fromId,
+            entries = entitiesEntries.values.flatten(),
+        ).iterator()
+        val entities = entitiesEntries.mapValues { entry ->
+            entry.value.associate { entity ->
+                entity.id to entitiesDetails.next()
+            }
+        }
+        return entities
     }
 
     inline fun CommunityPostsTable.Entry.toPost(
         replyPreviews: List<UserDetails>,
         newUnreadId: CommunityPostId?,
         ownerIfPlain: (entry: CommunityPostsTable.Entry.Plain) -> UserDetails,
+        entitiesIfPlain: (
+            entry: CommunityPostsTable.Entry.Plain,
+        ) -> RichDetails.Entities,
     ): CommunityPostDetails = when (this) {
         is Plain -> CommunityPostDetails.Plain(
             id = id,
@@ -732,7 +793,10 @@ object CommunityService {
             instant = instant,
             replyPreviews = replyPreviews,
             newUnreadId = newUnreadId,
-            text = text,
+            rich = RichDetails(
+                markdown = markdown,
+                entities = entitiesIfPlain(this),
+            ),
             owner = ownerIfPlain(this),
             edited = edited,
         )
