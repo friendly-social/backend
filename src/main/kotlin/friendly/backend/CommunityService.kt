@@ -583,7 +583,7 @@ object CommunityService {
     sealed interface EditResult {
         data object Unauthorized : EditResult
         data object NotFound : EditResult
-        data object Success : EditResult
+        data class Ok(val details: CommunityPostDetails.Plain) : EditResult
     }
 
     suspend fun edit(
@@ -609,7 +609,7 @@ object CommunityService {
         } else {
             null
         }
-        suspendTransaction(context.database) {
+        suspend fun transaction(): EditResult {
             CommunityPostsTable.update(id, authorization.id, markdown)
             if (rich != null) {
                 CommunityPostEntitiesTable.deleteByPostId(id)
@@ -618,8 +618,17 @@ object CommunityService {
                     entities = rich.value.entities,
                 )
             }
+            val details = detailsFromIds(
+                context = context,
+                fromId = authorization.id,
+                ids = listOf(id),
+                withDeleted = false,
+            ).first() ?: error("Details are expected after post creation")
+            return EditResult.Ok(details as Plain)
         }
-        return Success
+        return suspendTransaction(context.database) {
+            transaction()
+        }
     }
 
     sealed interface VisitResult {

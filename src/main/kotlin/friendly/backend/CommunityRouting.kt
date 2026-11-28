@@ -227,9 +227,12 @@ object CommunityRouting {
                 rich = body.rich?.typed { value -> value.typed() },
             )
             when (result) {
-                Unauthorized -> call.respond(HttpStatusCode.Unauthorized)
-                NotFound -> call.respond(HttpStatusCode.NotFound)
-                Success -> call.respond(HttpStatusCode.OK)
+                is Unauthorized -> call.respond(HttpStatusCode.Unauthorized)
+                is NotFound -> call.respond(HttpStatusCode.NotFound)
+                is Ok -> call.respond(
+                    status = HttpStatusCode.OK,
+                    message = result.details.serializable(),
+                )
             }
         }
     }

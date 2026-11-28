@@ -18,6 +18,7 @@ data class RichEntityNotAllowed(val id: RichEntityId, val reason: Reason) {
             override fun toString(): String =
                 "RichEntityNotAllowedSerializable.Mention.NotFound"
 
+            @Suppress("ktlint:standard:max-line-length")
             override fun serializable(): RichEntityNotAllowedSerializable.Mention.NotFound =
                 RichEntityNotAllowedSerializable.Mention.NotFound
         }
