@@ -19,9 +19,9 @@ object NotificationsService {
 
     suspend fun schedule(
         context: AppContext,
-        payload: NotificationPayload,
-    ): NotificationEntry = suspendTransaction(context.database) {
-        NotificationsTable.insert(payload)
+        payloads: List<NotificationPayload>,
+    ): List<NotificationEntry> = suspendTransaction(context.database) {
+        NotificationsTable.insertBatch(payloads)
     }
 
     fun restoreScheduled(context: AppContext) {
@@ -123,6 +123,18 @@ object NotificationsService {
                     }
                     NotificationDetails.NewReply(post)
                 }
+                is Mention -> {
+                    val post = CommunityService.detailsFromIds(
+                        context = context,
+                        fromId = notification.toId,
+                        ids = listOf(notification.postId),
+                        withDeleted = false,
+                    ).first() as Plain?
+                    if (post == null) {
+                        return@suspendTransaction NotFound
+                    }
+                    NotificationDetails.Mention(post)
+                }
             }
             DetailsResult.Success(details)
         }
@@ -152,26 +164,61 @@ object NotificationsService {
         fromId: UserId,
         replyTo: CommunityPostsTable.Entry?,
         id: CommunityPostId,
+        rich: CommunityPostRichPayload,
     ): List<NotificationEntry> {
-        val replyOwnerId = replyTo?.ownerId ?: return emptyList()
-        val isNotSelfReply = replyOwnerId != fromId
-        if (isNotSelfReply) {
-            return listOf(
-                schedule(
-                    context = context,
-                    payload = NotificationPayload.NewReply(
-                        toId = replyOwnerId,
-                        postId = id,
-                    ),
-                ),
+        val payloads = mutableListOf<NotificationPayload>()
+        val reply = scheduleReply(context, fromId, replyTo, id)
+        if (reply != null) {
+            payloads += reply
+        }
+        payloads += scheduleMentions(context, fromId, replyTo, id, rich)
+        return schedule(context, payloads)
+    }
+
+    suspend fun scheduleReply(
+        context: AppContext,
+        fromId: UserId,
+        replyTo: CommunityPostsTable.Entry?,
+        id: CommunityPostId,
+    ): NotificationPayload? {
+        val replyToOwnerId = replyTo?.ownerId ?: return null
+        val isSelfReply = replyToOwnerId == fromId
+        if (isSelfReply) return null
+        return NotificationPayload.NewReply(
+            toId = replyToOwnerId,
+            postId = id,
+        )
+    }
+
+    suspend fun scheduleMentions(
+        context: AppContext,
+        fromId: UserId,
+        replyTo: CommunityPostsTable.Entry?,
+        id: CommunityPostId,
+        rich: CommunityPostRichPayload,
+    ): List<NotificationPayload> {
+        val replyToOwnerId = replyTo?.ownerId
+        val mentions = rich.entities.values
+            .filterIsInstance<RichPayload.Mention>()
+        val subscribers = mentions
+            .map { mention -> mention.userId }
+            .toMutableSet()
+        subscribers -= fromId
+        if (replyToOwnerId != null) {
+            subscribers -= replyToOwnerId
+        }
+        return subscribers.map { subscriber ->
+            NotificationPayload.Mention(
+                toId = subscriber,
+                postId = id,
             )
         }
-        return emptyList()
     }
 
     suspend fun onPostDeleted(context: AppContext, postId: CommunityPostId) {
         suspendTransaction(context.database) {
             NotificationsTable.deleteReplies(postId)
+            NotificationsTable.deleteMentions(postId)
         }
     }
 }

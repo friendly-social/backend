@@ -425,6 +425,10 @@ object ActivityService {
         ids: List<CommunityPostId>,
     ) {
         suspendTransaction(context.database) {
+            val markedMentions = ActivityTable.markRepliesAsRead(
+                toId = fromId,
+                postIds = ids,
+            )
             val markedReplies = ActivityTable.markRepliesAsRead(
                 toId = fromId,
                 postIds = ids,
@@ -438,9 +442,10 @@ object ActivityService {
                 toId = fromId,
                 postIds = rootIds.filter { rootId -> rootId !in hasUnreads },
             )
-            ActivityNewUnreadsTable.deleteByIds(
-                activityIds = markedReplies + markedIndirectReplies,
-            )
+            val toDelete = markedMentions +
+                markedReplies +
+                markedIndirectReplies
+            ActivityNewUnreadsTable.deleteByIds(activityIds = toDelete)
         }
     }
 

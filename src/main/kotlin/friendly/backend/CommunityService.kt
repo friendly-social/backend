@@ -148,6 +148,7 @@ object CommunityService {
                     fromId = authorization.id,
                     replyTo = replyToEntry,
                     id = id,
+                    rich = rich,
                 )
                 val details = detailsFromIds(
                     context = context,

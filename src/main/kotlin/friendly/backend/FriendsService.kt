@@ -240,8 +240,8 @@ object FriendsService {
                         isMutual = isMutual,
                     )
                     val scheduled = NotificationsService
-                        .schedule(context, notification)
-                    NotificationsService.execute(context, scheduled)
+                        .schedule(context, listOf(notification))
+                    NotificationsService.executeEach(context, scheduled)
                 }
             }
             FriendsTable.upsert(

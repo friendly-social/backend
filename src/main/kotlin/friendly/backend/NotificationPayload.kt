@@ -13,4 +13,9 @@ sealed interface NotificationPayload {
         override val toId: UserId,
         val postId: CommunityPostId,
     ) : NotificationPayload
+
+    data class Mention(
+        override val toId: UserId,
+        val postId: CommunityPostId,
+    ) : NotificationPayload
 }

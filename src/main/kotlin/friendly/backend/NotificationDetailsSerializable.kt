@@ -13,7 +13,7 @@ sealed interface NotificationDetailsSerializable {
         val from: UserDetailsSerializable,
         val isMutual: Boolean,
     ) : NotificationDetailsSerializable {
-        override fun typed(): NotificationDetails =
+        override fun typed(): NotificationDetails.NewRequest =
             NotificationDetails.NewRequest(
                 from = from.typed(),
                 isMutual = isMutual,
@@ -22,10 +22,20 @@ sealed interface NotificationDetailsSerializable {
 
     @Serializable
     @SerialName("new_reply")
-    data class NewReply(val post: CommunityPostDetailsSerializable) :
+    data class NewReply(val post: CommunityPostDetailsSerializable.Plain) :
         NotificationDetailsSerializable {
-        override fun typed(): NotificationDetails =
+        override fun typed(): NotificationDetails.NewReply =
             NotificationDetails.NewReply(
+                post = post.typed(),
+            )
+    }
+
+    @Serializable
+    @SerialName("mention")
+    data class Mention(val post: CommunityPostDetailsSerializable.Plain) :
+        NotificationDetailsSerializable {
+        override fun typed(): NotificationDetails.Mention =
+            NotificationDetails.Mention(
                 post = post.typed(),
             )
     }

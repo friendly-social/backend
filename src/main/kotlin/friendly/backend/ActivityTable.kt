@@ -200,6 +200,26 @@ object ActivityTable : Table("activity") {
         }
     }
 
+    suspend fun markMentionsAsRead(
+        toId: UserId,
+        postIds: List<CommunityPostId>,
+    ): List<ActivityId> {
+        val rawIds = postIds.map { id -> id.long }
+        return updateReturning(
+            returning = listOf(idColumn),
+            where = {
+                (toIdColumn eq toId.long) and
+                    (mentionPostIdColumn inList rawIds)
+            },
+        ) { statement ->
+            statement[isReadColumn] = true
+        }
+            .map { row ->
+                ActivityId(row[idColumn])
+            }
+            .toList()
+    }
+
     suspend fun markRepliesAsRead(
         toId: UserId,
         postIds: List<CommunityPostId>,
