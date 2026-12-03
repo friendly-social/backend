@@ -660,34 +660,37 @@ object CommunityService {
                 userId = authorization.id,
                 postId = root ?: post.id,
             )
-            val upstream = CommunityPostsPathTable.selectUpstream(post.id)
-            CommunityUnreadsTable.markAsRead(
-                userId = authorization.id,
-                postIds = upstream + post.id,
-            )
-            // todo: add read method with paging prop
-            val (replies) = CommunityPostsTable.selectReplies(
-                replyTo = post.id,
-                after = null,
-                limit = PAGING_SIZE,
-                withDeleted = true,
-            )
-            val replyIds = replies.map { reply -> reply.id }
-            if (replies.isEmpty()) return@t Ok
-            val threadIds = threadIds(
-                context = context,
-                postIds = replyIds,
-            )
-            val markAsRead = threadIds
-                .flatMap { (_, thread) ->
+            suspend fun getMarkAsRead(): Set<CommunityPostId> {
+                val result = mutableSetOf<CommunityPostId>(post.id)
+                val upstream = CommunityPostsPathTable.selectUpstream(post.id)
+                result += upstream
+                // todo: add read method with paging prop
+                //       When user paged, read() fun may be called once again
+                val (replies) = CommunityPostsTable.selectReplies(
+                    replyTo = post.id,
+                    after = null,
+                    limit = PAGING_SIZE,
+                    withDeleted = true,
+                )
+                if (replies.isEmpty()) {
+                    return result
+                }
+                val replyIds = replies.map { reply -> reply.id }
+                result += replyIds
+                val threadIds = threadIds(
+                    context = context,
+                    postIds = replyIds,
+                )
+                result += threadIds.flatMap { (_, thread) ->
                     if (replies.size > 1 && thread.size > POSTS_PER_THREAD) {
                         emptyList()
                     } else {
                         thread
                     }
                 }
-                .let { markAsRead -> markAsRead + replyIds }
-                .distinct()
+                return result
+            }
+            val markAsRead = getMarkAsRead().toList()
             CommunityUnreadsTable.markAsRead(
                 userId = authorization.id,
                 postIds = markAsRead,
