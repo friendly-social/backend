@@ -425,7 +425,7 @@ object ActivityService {
         ids: List<CommunityPostId>,
     ) {
         suspendTransaction(context.database) {
-            val markedMentions = ActivityTable.markRepliesAsRead(
+            val markedMentions = ActivityTable.markMentionsAsRead(
                 toId = fromId,
                 postIds = ids,
             )
