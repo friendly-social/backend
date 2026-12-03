@@ -24,4 +24,11 @@ sealed interface ActivityPayload {
         val fromId: UserId,
         val isMutual: Boolean,
     ) : ActivityPayload
+
+    data class Mention(
+        override val toId: UserId,
+        override val instant: Instant,
+        val fromId: UserId,
+        val postId: CommunityPostId,
+    ) : ActivityPayload
 }

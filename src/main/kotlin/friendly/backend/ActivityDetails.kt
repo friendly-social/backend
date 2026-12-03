@@ -15,7 +15,7 @@ sealed interface ActivityDetails {
         override val isRead: Boolean,
         val post: CommunityPostDetails.Plain,
     ) : ActivityDetails {
-        override fun serializable(): ActivityDetailsSerializable =
+        override fun serializable(): ActivityDetailsSerializable.NewReply =
             ActivityDetailsSerializable.NewReply(
                 id = id.serializable(),
                 instant = instant,
@@ -31,7 +31,8 @@ sealed interface ActivityDetails {
         val post: CommunityPostDetails,
         val commonDenominator: CommunityPostDetails,
     ) : ActivityDetails {
-        override fun serializable(): ActivityDetailsSerializable =
+        @Suppress("ktlint:standard:max-line-length")
+        override fun serializable(): ActivityDetailsSerializable.IndirectReplies =
             ActivityDetailsSerializable.IndirectReplies(
                 id = id.serializable(),
                 instant = instant,
@@ -48,13 +49,30 @@ sealed interface ActivityDetails {
         val from: UserDetails,
         val isMutual: Boolean,
     ) : ActivityDetails {
-        override fun serializable(): ActivityDetailsSerializable =
+        override fun serializable(): ActivityDetailsSerializable.NewRequest =
             ActivityDetailsSerializable.NewRequest(
                 id = id.serializable(),
                 instant = instant,
                 isRead = isRead,
                 from = from.serializable(),
                 isMutual = isMutual,
+            )
+    }
+
+    data class Mention(
+        override val id: ActivityId,
+        override val instant: Instant,
+        override val isRead: Boolean,
+        val from: UserDetails,
+        val post: CommunityPostDetails.Plain,
+    ) : ActivityDetails {
+        override fun serializable(): ActivityDetailsSerializable.Mention =
+            ActivityDetailsSerializable.Mention(
+                id = id.serializable(),
+                instant = instant,
+                isRead = isRead,
+                from = from.serializable(),
+                post = post.serializable(),
             )
     }
 }

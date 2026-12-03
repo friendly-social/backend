@@ -145,6 +145,7 @@ object ActivityService {
                     commonDenominators.getValue(entry.id),
                 )
                 is NewRequest -> emptyList()
+                is Mention -> listOf(entry.postId)
             }
         }
         val userIds = entries.mapNotNull { entry ->
@@ -152,6 +153,7 @@ object ActivityService {
                 is Reply -> null
                 is IndirectReplies -> null
                 is NewRequest -> entry.fromId
+                is Mention -> entry.fromId
             }
         }
         val posts = CommunityService
@@ -187,6 +189,13 @@ object ActivityService {
                     isRead = entry.isRead,
                     from = users.getValue(entry.fromId),
                     isMutual = entry.isMutual,
+                )
+                is Mention -> ActivityDetails.Mention(
+                    id = entry.id,
+                    instant = entry.instant,
+                    isRead = entry.isRead,
+                    from = users.getValue(entry.fromId),
+                    post = posts.next() as Plain,
                 )
             }
         }
@@ -253,6 +262,40 @@ object ActivityService {
         }
     }
 
+    suspend fun addMentions(
+        context: AppContext,
+        replyToOwnerId: UserId?,
+        fromId: UserId,
+        postId: CommunityPostId,
+        rich: CommunityPostRichPayload,
+    ) {
+        suspendTransaction(context.database) t@{
+            val mentions = rich.entities.values
+                .filterIsInstance<RichPayload.Mention>()
+            val subscribers = mentions
+                .map { mention -> mention.userId }
+                .toMutableSet()
+            subscribers -= fromId
+            if (replyToOwnerId != null) {
+                subscribers -= replyToOwnerId
+            }
+            val instant = context.clock.now()
+            val payload = subscribers.map { subscriber ->
+                ActivityPayload.Mention(
+                    toId = subscriber,
+                    instant = instant,
+                    fromId = fromId,
+                    postId = postId,
+                )
+            }
+            val activityIds = ActivityTable.insert(payload).iterator()
+            val activity = payload.associate { payload ->
+                payload.toId to activityIds.next()
+            }
+            onActivityCreated(context, activity)
+        }
+    }
+
     suspend fun addIndirectReplies(
         context: AppContext,
         fromId: UserId,
@@ -264,13 +307,18 @@ object ActivityService {
             if (EmojiManager.isEmoji(markdown)) return@t
             val upstream = CommunityPostsPathTable.selectUpstream(postId)
             val rootId = upstream.getOrElse(0) { return@t }
-            val alreadyNotified = ActivityTable
+            val alreadyNotifiedOnReply = ActivityTable
                 .selectUnreadReplies(upstream)
+                .map { reply -> reply.toId }
+            val alreadyNotifiedOnMention = ActivityTable
+                .selectUnreadMentions(upstream)
                 .map { reply -> reply.toId }
             val subscribers = CommunitySubscribersTable.selectUsers(rootId)
                 .toSet()
                 .let { subscribers ->
-                    subscribers - replyToOwnerId - fromId - alreadyNotified
+                    subscribers - replyToOwnerId - fromId -
+                        alreadyNotifiedOnReply -
+                        alreadyNotifiedOnMention
                 }
                 .toList()
             ActivityTable.deleteIndirectRepliesByUserIds(
@@ -350,7 +398,15 @@ object ActivityService {
         replyTo: CommunityPostsTable.Entry?,
     ) {
         suspendTransaction(context.database) t@{
-            val replyToOwnerId = replyTo?.ownerId ?: return@t
+            val replyToOwnerId = replyTo?.ownerId
+            addMentions(
+                context = context,
+                replyToOwnerId = replyToOwnerId,
+                fromId = fromId,
+                postId = id,
+                rich = rich,
+            )
+            replyToOwnerId ?: return@t
             val isNotSelfReply = replyToOwnerId != fromId
             if (isNotSelfReply) {
                 addReply(context, replyToOwnerId, id)
@@ -398,6 +454,7 @@ object ActivityService {
     ) {
         suspendTransaction(context.database) t@{
             ActivityTable.deleteReplies(id)
+            ActivityTable.deleteMentions(id)
             if (nullified) {
                 // Should be kept in history if post itself is visible
                 ActivityTable.deleteIndirectReplies(id)

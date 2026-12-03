@@ -37,6 +37,11 @@ object ActivityTable : Table("activity") {
     private val newRequestIsMutualColumn =
         bool("new_request_is_mutual").nullable()
 
+    private val mentionPostIdColumn =
+        long("mention_post_id").nullable()
+    private val mentionFromIdColumn =
+        long("mention_from_id").nullable()
+
     override val primaryKey = PrimaryKey(idColumn)
 
     suspend fun insert(payload: List<ActivityPayload>): List<ActivityId> =
@@ -57,6 +62,11 @@ object ActivityTable : Table("activity") {
                     statement[typeColumn] = Type.NewRequest
                     statement[newRequestFromIdColumn] = payload.fromId.long
                     statement[newRequestIsMutualColumn] = payload.isMutual
+                }
+                is Mention -> {
+                    statement[typeColumn] = Type.Mention
+                    statement[mentionPostIdColumn] = payload.postId.long
+                    statement[mentionFromIdColumn] = payload.fromId.long
                 }
             }
         }.map { row ->
@@ -115,6 +125,18 @@ object ActivityTable : Table("activity") {
             .toList()
     }
 
+    suspend fun selectUnreadMentions(
+        postIds: List<CommunityPostId>,
+    ): List<ActivityEntry.Reply> {
+        val rawIds = postIds.map { id -> id.long }
+        return selectAll()
+            .where {
+                (replyPostIdColumn inList rawIds) and (isReadColumn eq false)
+            }
+            .map { row -> row.toEntry() as Reply }
+            .toList()
+    }
+
     suspend fun selectUnreadIndirectReplies(
         toIds: List<UserId>,
         postId: CommunityPostId,
@@ -134,6 +156,12 @@ object ActivityTable : Table("activity") {
     suspend fun deleteReplies(postId: CommunityPostId) {
         deleteWhere {
             replyPostIdColumn eq postId.long
+        }
+    }
+
+    suspend fun deleteMentions(postId: CommunityPostId) {
+        deleteWhere {
+            mentionPostIdColumn eq postId.long
         }
     }
 
@@ -294,6 +322,22 @@ object ActivityTable : Table("activity") {
                     isMutual = isMutual,
                 )
             }
+            Mention -> {
+                val postId = this[mentionPostIdColumn]
+                    ?.let(::CommunityPostId)
+                    ?: error("Invalid ResultRow")
+                val fromId = this[mentionFromIdColumn]
+                    ?.let(::UserId)
+                    ?: error("Invalid ResultRow")
+                ActivityEntry.Mention(
+                    id = id,
+                    toId = toId,
+                    instant = instant,
+                    isRead = isRead,
+                    postId = postId,
+                    fromId = fromId,
+                )
+            }
         }
     }
 
@@ -301,5 +345,6 @@ object ActivityTable : Table("activity") {
         NewReply,
         IndirectReplies,
         NewRequest,
+        Mention,
     }
 }
