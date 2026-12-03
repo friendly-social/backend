@@ -39,7 +39,6 @@ sealed interface ActivityEntry {
         override val instant: Instant,
         override val isRead: Boolean,
         val postId: CommunityPostId,
-        val fromId: UserId,
     ) : ActivityEntry
 }
 

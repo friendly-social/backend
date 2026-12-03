@@ -152,8 +152,8 @@ object ActivityService {
             when (entry) {
                 is Reply -> null
                 is IndirectReplies -> null
+                is Mention -> null
                 is NewRequest -> entry.fromId
-                is Mention -> entry.fromId
             }
         }
         val posts = CommunityService
@@ -194,7 +194,6 @@ object ActivityService {
                     id = entry.id,
                     instant = entry.instant,
                     isRead = entry.isRead,
-                    from = users.getValue(entry.fromId),
                     post = posts.next() as Plain,
                 )
             }
@@ -284,7 +283,6 @@ object ActivityService {
                 ActivityPayload.Mention(
                     toId = subscriber,
                     instant = instant,
-                    fromId = fromId,
                     postId = postId,
                 )
             }

@@ -63,7 +63,6 @@ sealed interface ActivityDetails {
         override val id: ActivityId,
         override val instant: Instant,
         override val isRead: Boolean,
-        val from: UserDetails,
         val post: CommunityPostDetails.Plain,
     ) : ActivityDetails {
         override fun serializable(): ActivityDetailsSerializable.Mention =
@@ -71,7 +70,6 @@ sealed interface ActivityDetails {
                 id = id.serializable(),
                 instant = instant,
                 isRead = isRead,
-                from = from.serializable(),
                 post = post.serializable(),
             )
     }

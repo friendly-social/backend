@@ -39,8 +39,6 @@ object ActivityTable : Table("activity") {
 
     private val mentionPostIdColumn =
         long("mention_post_id").nullable()
-    private val mentionFromIdColumn =
-        long("mention_from_id").nullable()
 
     override val primaryKey = PrimaryKey(idColumn)
 
@@ -66,7 +64,6 @@ object ActivityTable : Table("activity") {
                 is Mention -> {
                     statement[typeColumn] = Type.Mention
                     statement[mentionPostIdColumn] = payload.postId.long
-                    statement[mentionFromIdColumn] = payload.fromId.long
                 }
             }
         }.map { row ->
@@ -326,16 +323,12 @@ object ActivityTable : Table("activity") {
                 val postId = this[mentionPostIdColumn]
                     ?.let(::CommunityPostId)
                     ?: error("Invalid ResultRow")
-                val fromId = this[mentionFromIdColumn]
-                    ?.let(::UserId)
-                    ?: error("Invalid ResultRow")
                 ActivityEntry.Mention(
                     id = id,
                     toId = toId,
                     instant = instant,
                     isRead = isRead,
                     postId = postId,
-                    fromId = fromId,
                 )
             }
         }
