@@ -590,10 +590,16 @@ object CommunityService {
                 withDeleted = true,
             )
             val upstream = CommunityPostsPathTable.selectUpstream(postId = id)
-            val nullify = replies.isEmpty()
-            CommunityPostVisibilityTable.decrement(id, mentionedIds)
-            CommunityPostVisibilityTable.deleteZeros(id, mentionedIds)
+            CommunityPostVisibilityTable.decrement(
+                postId = upstream.firstOrNull() ?: id,
+                userIds = mentionedIds,
+            )
+            CommunityPostVisibilityTable.deleteZeros(
+                postId = upstream.firstOrNull() ?: id,
+                userIds = mentionedIds,
+            )
             CommunityPostEntitiesTable.deleteByPostId(id)
+            val nullify = replies.isEmpty()
             if (nullify) {
                 CommunityPostsTable.delete(id)
                 CommunityPostsPathTable.deletePostsById(id)
