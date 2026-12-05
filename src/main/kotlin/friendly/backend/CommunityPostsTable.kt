@@ -6,14 +6,17 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import org.jetbrains.exposed.v1.core.ArrayColumnType
 import org.jetbrains.exposed.v1.core.LongColumnType
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.exists
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.datetime.timestamp
 import org.jetbrains.exposed.v1.r2dbc.Query
 import org.jetbrains.exposed.v1.r2dbc.andWhere
@@ -31,6 +34,7 @@ object CommunityPostsTable : Table("community_posts") {
     private val accessHashColumn =
         varchar("access_hash", CommunityPostAccessHash.Length)
     private val instantColumn = timestamp("instant")
+    private val privateColumn = bool("private")
     private val replyToColumn = long("reply_to").nullable()
 
     private val plainOwnerIdColumn = long("plain_owner_id").nullable()
@@ -49,6 +53,7 @@ object CommunityPostsTable : Table("community_posts") {
         markdown: String,
         instant: Instant,
         replyTo: CommunityPostId?,
+        private: Boolean,
     ): CommunityPostId {
         val statement = insert { statement ->
             statement[accessHashColumn] = accessHash.string
@@ -56,6 +61,7 @@ object CommunityPostsTable : Table("community_posts") {
             statement[plainOwnerIdColumn] = ownerId.long
             statement[plainMarkdownColumn] = markdown
             statement[replyToColumn] = replyTo?.long
+            statement[privateColumn] = private
         }
         return CommunityPostId(statement[idColumn])
     }
@@ -63,18 +69,34 @@ object CommunityPostsTable : Table("community_posts") {
     data class SelectResult(val entries: List<Entry>, val hasNext: Boolean)
 
     suspend fun selectFrom(
-        ids: List<UserId>,
+        userId: UserId,
+        targetIds: List<UserId>,
         before: CommunityPostId?,
         limit: Int,
         withDeleted: Boolean,
+        withPrivate: Boolean,
     ): SelectResult {
-        val rawIds = ids.map(UserId::long)
+        val rawIds = targetIds.map(UserId::long)
+        var filter: Op<Boolean> = (plainOwnerIdColumn inList rawIds)
+        if (!withPrivate) {
+            val visibilityFilter =
+                (CommunityPostVisibilityTable.userIdColumn eq userId.long) and
+                    (idColumn eq CommunityPostVisibilityTable.postIdColumn)
+            val visibility = exists(
+                CommunityPostVisibilityTable
+                    .selectAll()
+                    .where(visibilityFilter),
+            )
+            val hidePrivatePosts = (privateColumn eq false) or
+                (plainOwnerIdColumn eq userId.long) or
+                visibility
+            filter = filter and hidePrivatePosts
+        }
+        filter = filter and
+            (idColumn less (before?.long ?: Long.MAX_VALUE)) and
+            (replyToColumn eq null)
         val entries = selectAll(withDeleted)
-            .andWhere {
-                (plainOwnerIdColumn inList rawIds) and
-                    (idColumn less (before?.long ?: Long.MAX_VALUE)) and
-                    (replyToColumn eq null)
-            }
+            .andWhere { filter }
             .orderBy(idColumn, DESC)
             .limit(limit + 1)
             .toList()
@@ -251,6 +273,7 @@ object CommunityPostsTable : Table("community_posts") {
         val id: CommunityPostId
         val accessHash: CommunityPostAccessHash
         val instant: Instant
+        val private: Boolean
         val replyTo: CommunityPostId?
 
         val ownerId: UserId?
@@ -262,6 +285,7 @@ object CommunityPostsTable : Table("community_posts") {
             override val id: CommunityPostId,
             override val accessHash: CommunityPostAccessHash,
             override val instant: Instant,
+            override val private: Boolean,
             override val ownerId: UserId,
             override val replyTo: CommunityPostId?,
             val markdown: String,
@@ -272,6 +296,7 @@ object CommunityPostsTable : Table("community_posts") {
             override val id: CommunityPostId,
             override val accessHash: CommunityPostAccessHash,
             override val instant: Instant,
+            override val private: Boolean,
             override val replyTo: CommunityPostId?,
         ) : Entry {
             override val ownerId: Nothing? get() = null
@@ -283,12 +308,14 @@ object CommunityPostsTable : Table("community_posts") {
         val id = CommunityPostId(this[idColumn])
         val accessHash = CommunityPostAccessHash.orThrow(this[accessHashColumn])
         val instant = this[instantColumn]
+        val private = this[privateColumn]
         val replyTo = this[replyToColumn]?.let(::CommunityPostId)
         return when (type) {
             Plain -> Entry.Plain(
                 id = id,
                 accessHash = accessHash,
                 instant = instant,
+                private = private,
                 replyTo = replyTo,
                 ownerId = UserId(this[plainOwnerIdColumn]!!),
                 markdown = this[plainMarkdownColumn]!!,
@@ -298,6 +325,7 @@ object CommunityPostsTable : Table("community_posts") {
                 id = id,
                 accessHash = accessHash,
                 instant = instant,
+                private = private,
                 replyTo = replyTo,
             )
         }

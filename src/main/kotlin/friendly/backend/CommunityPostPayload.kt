@@ -1,8 +1,9 @@
 package friendly.backend
 
-data class CommunityPostPayload(
+data class CommunityPostPayload private constructor(
     val rich: CommunityPostRichPayload,
     val replyTo: ReplyTo? = null,
+    val private: Boolean = false,
 ) {
     fun serializable(): CommunityPostPayloadSerializable =
         CommunityPostPayloadSerializable(
@@ -30,5 +31,33 @@ data class CommunityPostPayload(
                 post = post.serializable(),
                 continueThread = continueThread,
             )
+    }
+
+    sealed interface Of {
+        data class Fail(val message: String) : Of
+        data class Ok(val payload: CommunityPostPayload) : Of
+    }
+
+    companion object {
+        fun of(
+            rich: CommunityPostRichPayload,
+            replyTo: ReplyTo? = null,
+            private: Boolean = false,
+        ): Of {
+            if (private && replyTo != null) {
+                return Of.Fail("Can't make replies private")
+            }
+            val payload = CommunityPostPayload(rich, replyTo, private)
+            return Of.Ok(payload)
+        }
+
+        fun orThrow(
+            rich: CommunityPostRichPayload,
+            replyTo: ReplyTo? = null,
+            private: Boolean = false,
+        ): CommunityPostPayload = when (val of = of(rich, replyTo, private)) {
+            is Fail -> error(of.message)
+            is Ok -> of.payload
+        }
     }
 }

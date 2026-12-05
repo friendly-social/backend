@@ -13,7 +13,9 @@ object RichService {
     ): Allowance {
         val mentions = entities.entries
             .filter { (_, payload) -> payload is RichPayload.Mention }
-            .associate { (id, payload) -> id to payload as RichPayload.Mention }
+            .map { (id, payload) -> id to payload as RichPayload.Mention }
+            .distinctBy { (_, payload) -> payload.userId }
+            .associate { (id, payload) -> id to payload }
         val areFriends = FriendsService.areFriends(
             context = context,
             fromId = fromId,
@@ -43,7 +45,7 @@ object RichService {
         val users = UsersService.detailsFromIds(
             context = context,
             fromId = fromId,
-            ids = mentions.map { mention -> mention.userId },
+            ids = mentions.map { mention -> mention.userId }.distinct(),
         )
         return entries.map { entry ->
             when (entry) {

@@ -72,7 +72,7 @@ object CommunityService {
         AuthService
             .authorize(context, authorization, Write)
             .onFailure { return Unauthorized }
-        val (rich, replyTo) = payload
+        val (rich, replyTo, private) = payload
         val replyToNotFound = suspendTransaction(context.database) t@{
             if (replyTo == null) return@t false
             CommunityPostsTable
@@ -122,6 +122,7 @@ object CommunityService {
                     ownerId = authorization.id,
                     markdown = rich.markdown,
                     instant = now,
+                    private = private,
                     replyTo = replyTo,
                 )
                 CommunityPostEntitiesTable.insertBatch(
@@ -136,6 +137,7 @@ object CommunityService {
                     fromId = authorization.id,
                     replyTo = replyTo,
                     id = id,
+                    rich = rich,
                 )
                 ActivityService.onPostCreated(
                     context = context,
@@ -245,6 +247,7 @@ object CommunityService {
         fromId: UserId,
         replyTo: CommunityPostId?,
         id: CommunityPostId,
+        rich: CommunityPostRichPayload,
     ) {
         suspendTransaction(context.database) {
             val rootId = CommunityPostsPathTable.selectRoot(id)
@@ -256,6 +259,10 @@ object CommunityService {
                 userId = fromId,
                 postId = rootId ?: id,
             )
+            allowVisibilityToMentionedUsers(
+                postId = rootId ?: id,
+                rich = rich,
+            )
             if (rootId != null) {
                 postNewReplies(
                     context = context,
@@ -265,6 +272,18 @@ object CommunityService {
                 )
             }
         }
+    }
+
+    suspend fun allowVisibilityToMentionedUsers(
+        postId: CommunityPostId,
+        rich: CommunityPostRichPayload,
+    ) {
+        val mentions = rich.entities.values
+            .filterIsInstance<RichPayload.Mention>()
+        CommunityPostVisibilityTable.upsertBatch(
+            postId = postId,
+            userIds = mentions.map { mention -> mention.userId }.toSet(),
+        )
     }
 
     suspend fun postNewReplies(
@@ -454,13 +473,15 @@ object CommunityService {
             .authorize(context, authorization, Read)
             .onFailure { return Unauthorized }
         val friends = FriendsService.listIds(context, authorization.id)
-        val ids = friends + authorization.id
+        val targetIds = friends + authorization.id
         val (entries, hasNext) = suspendTransaction(context.database) {
             CommunityPostsTable.selectFrom(
-                ids = ids,
+                userId = authorization.id,
+                targetIds = targetIds,
                 before = before,
                 limit = 100,
                 withDeleted = false,
+                withPrivate = false,
             )
         }
         val posts = detailsFromEntries(context, authorization.id, entries)
@@ -511,10 +532,12 @@ object CommunityService {
         }
         val (entries, hasNext) = suspendTransaction(context.database) {
             CommunityPostsTable.selectFrom(
-                ids = listOf(user.id),
+                userId = authorization.id,
+                targetIds = listOf(user.id),
                 before = before,
                 limit = 100,
                 withDeleted = false,
+                withPrivate = false,
             )
         }
         val posts = detailsFromEntries(
@@ -553,6 +576,13 @@ object CommunityService {
             if ((post as Plain).ownerId != authorization.id) {
                 return NotFound
             }
+            val entities = CommunityPostEntitiesTable
+                .selectByPostIds(ids = listOf(id))
+                .map { (_, entity) -> entity }
+            val mentionedIds = entities
+                .filterIsInstance<RichEntry.Mention>()
+                .map { mention -> mention.userId }
+                .toSet()
             val (replies) = CommunityPostsTable.selectReplies(
                 replyTo = post.id,
                 after = null,
@@ -561,6 +591,8 @@ object CommunityService {
             )
             val upstream = CommunityPostsPathTable.selectUpstream(postId = id)
             val nullify = replies.isEmpty()
+            CommunityPostVisibilityTable.decrement(id, mentionedIds)
+            CommunityPostVisibilityTable.deleteZeros(id, mentionedIds)
             CommunityPostEntitiesTable.deleteByPostId(id)
             if (nullify) {
                 CommunityPostsTable.delete(id)
@@ -807,6 +839,7 @@ object CommunityService {
             id = id,
             accessHash = accessHash,
             instant = instant,
+            private = private,
             replyPreviews = replyPreviews,
             newUnreadId = newUnreadId,
             rich = RichDetails(
@@ -821,6 +854,7 @@ object CommunityService {
             id = id,
             accessHash = accessHash,
             instant = instant,
+            private = private,
             replyPreviews = replyPreviews,
             newUnreadId = newUnreadId,
         )
