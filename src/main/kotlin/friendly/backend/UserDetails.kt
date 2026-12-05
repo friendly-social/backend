@@ -10,6 +10,7 @@ data class UserDetails(
     val avatar: FileDescriptor?,
     val socialLink: SocialLink?,
     val friendship: Friendship,
+    val isFrozen: Boolean,
 ) {
     fun serializable(): UserDetailsSerializable = UserDetailsSerializable(
         id = id.serializable(),
@@ -21,5 +22,6 @@ data class UserDetails(
         avatar = avatar?.serializable(),
         socialLink = socialLink?.serializable(),
         friendship = friendship.serializable(),
+        isFrozen = isFrozen,
     )
 }

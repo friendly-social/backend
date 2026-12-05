@@ -82,6 +82,9 @@ object FeedService {
             neighboringNetwork
         }
         entries = entries.filter { entry ->
+            !entry.details.isFrozen
+        }
+        entries = entries.filter { entry ->
             incoming[entry.details.id] == Request
         } + entries.filter { entry ->
             entry.details.id !in incoming

@@ -7,10 +7,12 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.datetime.timestamp
 import org.jetbrains.exposed.v1.r2dbc.insert
 import org.jetbrains.exposed.v1.r2dbc.select
 import org.jetbrains.exposed.v1.r2dbc.selectAll
 import org.jetbrains.exposed.v1.r2dbc.update
+import kotlin.time.Instant
 
 object UsersTable : Table("users") {
     private val idColumn = long("id").autoIncrement()
@@ -28,6 +30,8 @@ object UsersTable : Table("users") {
     private val avatarAccessHashColumn =
         varchar("avatar_access_hash", FileAccessHash.Length).nullable()
 
+    private val lastOnlineColumn = timestamp("last_online")
+
     override val primaryKey = PrimaryKey(idColumn)
 
     suspend fun usedAsAvatars(ids: Set<FileId>): Set<FileId> {
@@ -43,12 +47,14 @@ object UsersTable : Table("users") {
         nickname: Nickname,
         description: UserDescription,
         socialLink: SocialLink?,
+        lastOnline: Instant,
     ): UserId {
         val result = insert { statement ->
             statement[nicknameColumn] = nickname.string
             statement[descriptionColumn] = description.string
             statement[accessHashColumn] = accessHash.string
             statement[socialLinkColumn] = socialLink?.string
+            statement[lastOnlineColumn] = lastOnline
         }
         return UserId(result[idColumn])
     }
@@ -102,6 +108,14 @@ object UsersTable : Table("users") {
         }
     }
 
+    suspend fun refreshOnline(id: UserId, instant: Instant) {
+        update(
+            where = { idColumn eq id.long },
+        ) { statement ->
+            statement[lastOnlineColumn] = instant
+        }
+    }
+
     private fun nothingChanged(vararg fields: Field<*>?): Boolean =
         fields.all { field ->
             field == null
@@ -123,6 +137,7 @@ object UsersTable : Table("users") {
                 null
             },
             socialLink = this[socialLinkColumn]?.let(SocialLink::orThrow),
+            lastOnline = this[lastOnlineColumn],
         )
     }
 
@@ -133,5 +148,6 @@ object UsersTable : Table("users") {
         val description: UserDescription,
         val avatar: FileDescriptor?,
         val socialLink: SocialLink?,
+        val lastOnline: Instant,
     )
 }

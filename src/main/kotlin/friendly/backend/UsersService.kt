@@ -1,6 +1,8 @@
 package friendly.backend
 
 import org.jetbrains.exposed.v1.r2dbc.transactions.suspendTransaction
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
 
 object UsersService {
 
@@ -20,6 +22,7 @@ object UsersService {
             nickname = nickname,
             description = description,
             socialLink = socialLink,
+            lastOnline = context.clock.now(),
         )
         InterestsTable.insert(ownerId, interests)
         val avatarCompleted = if (avatar != null) {
@@ -141,6 +144,7 @@ object UsersService {
                     interests = interests.list,
                     socialLink = entry.socialLink,
                     friendship = friendship,
+                    isFrozen = entry.isFrozen(context.clock.now()),
                 )
             }
         }
@@ -171,6 +175,7 @@ object UsersService {
                     interests = interests.list,
                     socialLink = entry.socialLink,
                     friendship = friendship,
+                    isFrozen = entry.isFrozen(context.clock.now()),
                 )
             }.associateBy { user -> user.id }
         }
@@ -213,6 +218,9 @@ object UsersService {
         id: UserId,
         email: Email?,
     ): Email? = if (fromId == id) email else null
+
+    private fun UsersTable.Entry.isFrozen(now: Instant): Boolean =
+        this.lastOnline < now - 30.days
 
     sealed interface EditResult {
         data object Unauthorized : EditResult
