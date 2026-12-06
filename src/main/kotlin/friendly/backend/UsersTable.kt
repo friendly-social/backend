@@ -108,7 +108,7 @@ object UsersTable : Table("users") {
         }
     }
 
-    suspend fun refreshOnline(id: UserId, instant: Instant) {
+    suspend fun updateOnline(id: UserId, instant: Instant) {
         update(
             where = { idColumn eq id.long },
         ) { statement ->

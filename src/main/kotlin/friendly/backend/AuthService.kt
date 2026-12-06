@@ -16,10 +16,10 @@ object AuthService {
         val token = authorization.token
         val userId = authorization.id
         return suspendTransaction(context.database) t@{
-            val tokenEntry = TokensTable.select(token, userId)
+            val entry = TokensTable.select(token, userId)
                 ?: return@t Failure
-            if (permission in tokenEntry.permission) {
-                UsersTable.refreshOnline(userId, context.clock.now())
+            if (permission in entry.permission) {
+                UsersTable.updateOnline(userId, context.clock.now())
                 AuthorizeResult.Success
             } else {
                 AuthorizeResult.Failure
