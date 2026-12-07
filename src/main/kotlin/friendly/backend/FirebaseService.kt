@@ -21,7 +21,7 @@ object FirebaseService {
         val messaging = context.firebase.messaging
         val message = Message.builder()
             .putData("id", "${id.long}")
-            .setToken(firebaseToken.string)
+            .setFid(firebaseToken.string)
             .setApnsConfig(
                 ApnsConfig.builder()
                     .setAps(

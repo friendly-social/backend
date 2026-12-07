@@ -3,6 +3,7 @@ package friendly.backend
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.ContentConvertException
+import io.ktor.serialization.kotlinx.cbor.cbor
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
@@ -27,6 +28,7 @@ import io.ktor.server.routing.routing
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import org.slf4j.LoggerFactory
@@ -153,9 +155,11 @@ private fun Application.installStatusPages() {
     }
 }
 
+@OptIn(ExperimentalSerializationApi::class)
 private fun Application.installContentNegotiation() {
     install(ContentNegotiation) {
         json()
+        cbor()
     }
 }
 

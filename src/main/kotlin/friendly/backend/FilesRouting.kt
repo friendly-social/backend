@@ -75,7 +75,7 @@ object FilesRouting {
                     }
                 }
             } finally {
-                file.dispose()
+                file.release()
             }
         }
     }
@@ -146,7 +146,7 @@ object FilesRouting {
                     }
                 }
             } finally {
-                file.dispose()
+                file.release()
             }
         }
     }
