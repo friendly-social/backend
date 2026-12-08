@@ -34,7 +34,6 @@ dependencies {
     implementation(libs.ktor.server.status.pages)
     implementation(libs.ktor.server.call.id)
     implementation(libs.ktor.serialization.kotlinx.json)
-    implementation(libs.ktor.serialization.kotlinx.cbor)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.logging)
     implementation(libs.ktor.client.cio)
@@ -52,5 +51,6 @@ dependencies {
     implementation(libs.firebase.admin)
     implementation(libs.jemoji)
     implementation(libs.commonmark)
+    implementation(libs.jackson.cbor)
     runtimeOnly(libs.postgres.r2dbc)
 }
