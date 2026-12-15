@@ -12,6 +12,7 @@ import org.jetbrains.exposed.v1.r2dbc.selectAll
 import org.jetbrains.exposed.v1.r2dbc.upsert
 
 object CommunitySharesTable : Table("community_shares") {
+    val idColumn = long("id").autoIncrement()
     val postIdColumn = long("post_id")
     val userIdColumn = long("user_id")
 
@@ -40,6 +41,7 @@ object CommunitySharesTable : Table("community_shares") {
                         )
                     )
             }
+            .orderBy(idColumn)
             .limit(10)
             .toList()
             .groupBy(
