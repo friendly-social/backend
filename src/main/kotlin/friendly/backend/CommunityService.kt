@@ -876,13 +876,15 @@ object CommunityService {
         val replyUserIdsIterator = replyUserIds.iterator()
         return entries.map { entry ->
             val replyUserIds = replyUserIdsIterator.next()
-            val sharedBy = sharedBy[entry.id].orEmpty()
             entry.toPost(
                 replyPreviews = replyUserIds.map { id -> users.getValue(id) },
-                sharedBy = sharedBy.map { id -> users.getValue(id) },
                 newUnreadId = newUnreads[entry.id],
                 ownerIfPlain = { entry -> users.getValue(entry.ownerId) },
                 entitiesIfPlain = { entry -> entities[entry.id].orEmpty() },
+                sharedByIfPlain = { entry ->
+                    val sharedBy = sharedBy[entry.id].orEmpty()
+                    sharedBy.map { id -> users.getValue(id) }
+                },
             )
         }
     }
@@ -915,12 +917,14 @@ object CommunityService {
 
     inline fun CommunityPostsTable.Entry.toPost(
         replyPreviews: List<UserDetails>,
-        sharedBy: List<UserDetails>,
         newUnreadId: CommunityPostId?,
         ownerIfPlain: (entry: CommunityPostsTable.Entry.Plain) -> UserDetails,
         entitiesIfPlain: (
             entry: CommunityPostsTable.Entry.Plain,
         ) -> RichDetails.Entities,
+        sharedByIfPlain: (
+            entry: CommunityPostsTable.Entry.Plain,
+        ) -> List<UserDetails>,
     ): CommunityPostDetails = when (this) {
         is Plain -> CommunityPostDetails.Plain(
             id = id,
@@ -929,13 +933,13 @@ object CommunityService {
             private = private,
             replyPreviews = replyPreviews,
             newUnreadId = newUnreadId,
+            edited = edited,
             rich = RichDetails(
                 markdown = markdown,
                 entities = entitiesIfPlain(this),
             ),
             owner = ownerIfPlain(this),
-            edited = edited,
-            sharedBy = sharedBy,
+            sharedBy = sharedByIfPlain(this),
         )
 
         is Deleted -> CommunityPostDetails.Deleted(
@@ -945,7 +949,6 @@ object CommunityService {
             private = private,
             replyPreviews = replyPreviews,
             newUnreadId = newUnreadId,
-            sharedBy = sharedBy,
         )
     }
 }

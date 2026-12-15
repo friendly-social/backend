@@ -9,7 +9,6 @@ sealed interface CommunityPostDetails {
     val private: Boolean
     val replyPreviews: List<UserDetails>
     val newUnreadId: CommunityPostId?
-    val sharedBy: List<UserDetails>
 
     fun serializable(): CommunityPostDetailsSerializable
 
@@ -20,7 +19,7 @@ sealed interface CommunityPostDetails {
         override val private: Boolean,
         override val replyPreviews: List<UserDetails>,
         override val newUnreadId: CommunityPostId?,
-        override val sharedBy: List<UserDetails>,
+        val sharedBy: List<UserDetails>,
         val rich: RichDetails,
         val owner: UserDetails,
         val edited: Boolean,
@@ -49,7 +48,6 @@ sealed interface CommunityPostDetails {
         override val private: Boolean,
         override val replyPreviews: List<UserDetails>,
         override val newUnreadId: CommunityPostId?,
-        override val sharedBy: List<UserDetails>,
     ) : CommunityPostDetails {
         override fun serializable(): CommunityPostDetailsSerializable.Deleted =
             CommunityPostDetailsSerializable.Deleted(
@@ -57,7 +55,6 @@ sealed interface CommunityPostDetails {
                 accessHash = accessHash.serializable(),
                 instant = instant,
                 private = private,
-                sharedBy = sharedBy.map { user -> user.serializable() },
                 replyPreviews = replyPreviews.map { preview ->
                     preview.serializable()
                 },
