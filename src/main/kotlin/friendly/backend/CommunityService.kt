@@ -30,6 +30,9 @@ object CommunityService {
             if (entry.private) {
                 return@t Forbidden
             }
+            if (entry.ownerId == authorization.id) {
+                return@t Forbidden
+            }
             CommunitySharesTable.upsert(
                 postId = post.id,
                 userId = authorization.id,
