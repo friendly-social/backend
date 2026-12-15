@@ -2,9 +2,15 @@ package friendly.backend
 
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
+import org.jetbrains.exposed.v1.core.Alias
+import org.jetbrains.exposed.v1.core.Expression
+import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.alias
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.exists
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.datetime.duration
 import org.jetbrains.exposed.v1.datetime.timestamp
@@ -68,6 +74,24 @@ object FriendsTable : Table("friends") {
         )
         .map { row -> row.toEntry() }
         .toList()
+
+    fun areFriends(
+        first: Expression<Long>,
+        second: Expression<Long>,
+        alias: Alias<FriendsTable> = alias("friends_areFriends"),
+    ): Op<Boolean> = exists(
+        alias.selectAll().where {
+            (alias[fromIdColumn] eq first) and
+                (alias[toIdColumn] eq second) and
+                (alias[decisionColumn] eq Request)
+        },
+    ) and exists(
+        alias.selectAll().where {
+            (alias[fromIdColumn] eq second) and
+                (alias[toIdColumn] eq first) and
+                (alias[decisionColumn] eq Request)
+        },
+    )
 
     /**
      * Selects such users who [fromId] added as their friend.

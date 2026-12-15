@@ -8,27 +8,22 @@ import io.ktor.server.routing.post
 import kotlinx.serialization.Serializable
 
 object CommunityRouting {
-    @Serializable
-    data class SharePostBody(
-        val author: UserDescriptorSerializable,
-        val post: CommunityPostIdSerializable,
-    )
-
     fun share(context: AppContext) {
-        context.routing.post("/community/share") {
+        context.routing.post("/community/{id}/{accessHash}/share") {
             val authorization = call.authorization()
-            val body = call.receive<SharePostBody>()
+            val id = call.postId("id")
+            val accessHash = call.postAccessHash("accessHash")
+            val post = CommunityPostDescriptor(id, accessHash)
             val result = CommunityService.share(
                 context = context,
                 authorization = authorization,
-                author = body.author.typed(),
-                post = body.post.typed(),
+                post = post,
             )
             when (result) {
                 is Unauthorized -> call.respond(HttpStatusCode.Unauthorized)
                 is NotFound -> call.respond(HttpStatusCode.NotFound)
                 is Forbidden -> call.respond(HttpStatusCode.Forbidden)
-                is Success -> call.respond(HttpStatusCode.OK)
+                is Ok -> call.respond(HttpStatusCode.OK)
             }
         }
     }

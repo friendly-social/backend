@@ -27,7 +27,6 @@ sealed interface CommunityPostDetailsSerializable {
         override val newUnreadId: CommunityPostIdSerializable?,
         override val sharedBy: List<UserDetailsSerializable>,
         val rich: RichDetailsSerializable,
-        val text: CommunityPostTextSerializable,
         val owner: UserDetailsSerializable,
         val edited: Boolean,
     ) : CommunityPostDetailsSerializable {
@@ -43,7 +42,6 @@ sealed interface CommunityPostDetailsSerializable {
                 newUnreadId = newUnreadId?.typed(),
                 sharedBy = sharedBy.map { user -> user.typed() },
                 rich = rich.typed(),
-                text = text.typed(),
                 owner = owner.typed(),
                 edited = edited,
             )
