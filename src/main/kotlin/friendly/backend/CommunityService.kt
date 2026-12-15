@@ -41,6 +41,37 @@ object CommunityService {
         }
     }
 
+    sealed interface UnshareResult {
+        data object Unauthorized : UnshareResult
+        data object NotFound : UnshareResult
+        data object Ok : UnshareResult
+    }
+
+    suspend fun unshare(
+        context: AppContext,
+        authorization: Authorization,
+        post: CommunityPostDescriptor,
+    ): UnshareResult {
+        AuthService
+            .authorize(context, authorization, Write)
+            .onFailure { return Unauthorized }
+        return suspendTransaction(context.database) t@{
+            val entry = CommunityPostsTable
+                .selectById(
+                    ids = listOf(post.id),
+                    withDeleted = false,
+                ).first() ?: return@t UnshareResult.NotFound
+            if (entry.accessHash != post.accessHash) {
+                return@t UnshareResult.NotFound
+            }
+            CommunitySharesTable.delete(
+                postId = post.id,
+                userId = authorization.id,
+            )
+            UnshareResult.Ok
+        }
+    }
+
     sealed interface DetailsResult {
         data object Unauthorized : DetailsResult
         data object NotFound : DetailsResult

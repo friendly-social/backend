@@ -110,6 +110,7 @@ private fun embeddedServer(
         EmailRouting.confirm(context)
         CommunityRouting.post(context)
         CommunityRouting.share(context)
+        CommunityRouting.unshare(context)
         CommunityRouting.list(context)
         CommunityRouting.delete(context)
         CommunityRouting.edit(context)

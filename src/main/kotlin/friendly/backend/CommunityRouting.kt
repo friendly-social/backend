@@ -28,6 +28,25 @@ object CommunityRouting {
         }
     }
 
+    fun unshare(context: AppContext) {
+        context.routing.post("/community/{id}/{accessHash}/unshare") {
+            val authorization = call.authorization()
+            val id = call.postId("id")
+            val accessHash = call.postAccessHash("accessHash")
+            val post = CommunityPostDescriptor(id, accessHash)
+            val result = CommunityService.unshare(
+                context = context,
+                authorization = authorization,
+                post = post,
+            )
+            when (result) {
+                is Unauthorized -> call.respond(HttpStatusCode.Unauthorized)
+                is NotFound -> call.respond(HttpStatusCode.NotFound)
+                is Ok -> call.respond(HttpStatusCode.OK)
+            }
+        }
+    }
+
     @Serializable
     data class Details2Response(
         val post: CommunityPostDetailsSerializable,

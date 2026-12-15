@@ -8,6 +8,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.longParam
 import org.jetbrains.exposed.v1.core.or
+import org.jetbrains.exposed.v1.r2dbc.deleteWhere
 import org.jetbrains.exposed.v1.r2dbc.selectAll
 import org.jetbrains.exposed.v1.r2dbc.upsert
 
@@ -48,5 +49,11 @@ object CommunitySharesTable : Table("community_shares") {
                 keySelector = { row -> CommunityPostId(row[postIdColumn]) },
                 valueTransform = { row -> UserId(row[userIdColumn]) },
             )
+    }
+
+    suspend fun delete(postId: CommunityPostId, userId: UserId) {
+        deleteWhere {
+            (postIdColumn eq postId.long) and (userIdColumn eq userId.long)
+        }
     }
 }
