@@ -30,7 +30,7 @@ object CommunityService {
             if (entry.private) {
                 return@t Forbidden
             }
-            CommunitySharesTable.insert(
+            CommunitySharesTable.upsert(
                 postId = post.id,
                 userId = authorization.id,
             )

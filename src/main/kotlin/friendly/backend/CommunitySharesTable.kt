@@ -8,8 +8,8 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.longParam
 import org.jetbrains.exposed.v1.core.or
-import org.jetbrains.exposed.v1.r2dbc.insert
 import org.jetbrains.exposed.v1.r2dbc.selectAll
+import org.jetbrains.exposed.v1.r2dbc.upsert
 
 object CommunitySharesTable : Table("community_shares") {
     val postIdColumn = long("post_id")
@@ -17,8 +17,8 @@ object CommunitySharesTable : Table("community_shares") {
 
     override val primaryKey = PrimaryKey(postIdColumn, userIdColumn)
 
-    suspend fun insert(userId: UserId, postId: CommunityPostId) {
-        insert { statement ->
+    suspend fun upsert(userId: UserId, postId: CommunityPostId) {
+        upsert { statement ->
             statement[postIdColumn] = postId.long
             statement[userIdColumn] = userId.long
         }
