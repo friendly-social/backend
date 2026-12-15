@@ -42,7 +42,7 @@ object CommunitySharesTable : Table("community_shares") {
                         )
                     )
             }
-            .orderBy(idColumn)
+            .orderBy(idColumn, DESC)
             .limit(10)
             .toList()
             .groupBy(
