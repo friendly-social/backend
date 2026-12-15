@@ -82,7 +82,8 @@ object CommunityPostsTable : Table("community_posts") {
             exists(
                 CommunitySharesTable.selectAll()
                     .where {
-                        CommunitySharesTable.userIdColumn inList rawIds
+                        (CommunitySharesTable.userIdColumn inList rawIds) and
+                            (CommunitySharesTable.postIdColumn eq idColumn)
                     },
             )
             )
