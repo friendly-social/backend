@@ -40,6 +40,10 @@ object CommunityService {
                 postId = post.id,
                 userId = authorization.id,
             )
+            CommunitySubscribersTable.upsert(
+                postId = post.id,
+                userId = authorization.id,
+            )
             ShareResult.Ok
         }
     }
@@ -383,6 +387,11 @@ object CommunityService {
     const val POSTS_PER_THREAD = 5
     const val PAGING_SIZE = 100
 
+    // TODO once we get more global:
+    // * hide all posts from users you don't share friends with
+    //     * do that only for direct replies
+    //     * repsect additional visibility table
+    // * only send activity notifications within that network
     suspend fun replies(
         context: AppContext,
         fromId: UserId,
@@ -840,6 +849,7 @@ object CommunityService {
         }
     }
 
+    // todo: hide post author if users are not within the same network
     suspend fun detailsFromEntries(
         context: AppContext,
         fromId: UserId,
