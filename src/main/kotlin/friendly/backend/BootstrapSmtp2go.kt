@@ -11,10 +11,14 @@ import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import me.y9san9.graceful.gracefulScope
 
-suspend fun bootstrapSmtp2go(block: suspend (Smtp2goContext) -> Unit) {
-    val token = System
-        .getenv("FRIENDLY_SMTP2GO_TOKEN")
-        .let(::Smtp2goToken)
+suspend fun bootstrapSmtp2go(block: suspend (Smtp2goContext?) -> Unit) {
+    val rawToken = System.getenv("FRIENDLY_SMTP2GO_TOKEN")
+    if (rawToken == null) {
+        block(null)
+        return
+    }
+
+    val token = rawToken.let(::Smtp2goToken)
     val httpClient = HttpClient(CIO) {
         install(ContentNegotiation) {
             json()

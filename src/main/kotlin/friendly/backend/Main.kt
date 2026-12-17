@@ -61,7 +61,7 @@ suspend fun main(): Unit = coroutineScope {
             context.provide(firebase)
             context.provide(scope)
             context.provide(Json)
-            context.provide(smtp2go)
+            if (smtp2go != null) context.provide(smtp2go)
             context.provide(feed)
 
             NotificationsService.restoreScheduled(context)
@@ -201,7 +201,7 @@ private fun Application.installCallId() {
 private fun addShutdownHook(
     server: EmbeddedServer<*, *>,
     notifications: NotificationsContext,
-    smtp2go: Smtp2goContext,
+    smtp2go: Smtp2goContext?,
 ) {
     val shutdownHook = Thread {
         runBlocking {
@@ -221,14 +221,16 @@ private fun addShutdownHook(
             }.let { time ->
                 println("Stopped in $time")
             }
-            logger.info("Stopping smtp2go actor...")
-            measureTime {
-                smtp2go.gracefulScope.stop(
-                    cooldownTimeout = 30.seconds,
-                    cancellationTimeout = 30.seconds,
-                )
-            }.let { time ->
-                println("Stopped in $time")
+            if (smtp2go != null) {
+                logger.info("Stopping smtp2go actor...")
+                measureTime {
+                    smtp2go.gracefulScope.stop(
+                        cooldownTimeout = 30.seconds,
+                        cancellationTimeout = 30.seconds,
+                    )
+                }.let { time ->
+                    println("Stopped in $time")
+                }
             }
         }
     }
