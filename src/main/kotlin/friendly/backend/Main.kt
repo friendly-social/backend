@@ -61,13 +61,12 @@ suspend fun main(): Unit = coroutineScope {
             context.provide(firebase)
             context.provide(scope)
             context.provide(Json)
-            if (smtp2go != null) context.provide(smtp2go)
+            context.provide(smtp2go)
             context.provide(feed)
-
             NotificationsService.restoreScheduled(context)
             FilesCleanupService.attach(context)
             val server = embeddedServer(port, context)
-            addShutdownHook(server, notifications, smtp2go)
+            addShutdownHook(context, server)
             server.start()
             awaitCancellation()
         }
@@ -199,9 +198,8 @@ private fun Application.installCallId() {
 }
 
 private fun addShutdownHook(
+    context: AppContext,
     server: EmbeddedServer<*, *>,
-    notifications: NotificationsContext,
-    smtp2go: Smtp2goContext?,
 ) {
     val shutdownHook = Thread {
         runBlocking {
@@ -213,24 +211,22 @@ private fun addShutdownHook(
                 println("Stopped in $time")
             }
             logger.info("Stopping notifications actor...")
-            measureTime {
-                notifications.gracefulScope.stop(
+            val notificationsTime = measureTime {
+                context.notifications.gracefulScope.stop(
                     cooldownTimeout = 30.seconds,
                     cancellationTimeout = 30.seconds,
                 )
-            }.let { time ->
-                println("Stopped in $time")
             }
-            if (smtp2go != null) {
+            println("Stopped in $notificationsTime")
+            if (context.smtp2goConfigured) {
                 logger.info("Stopping smtp2go actor...")
-                measureTime {
-                    smtp2go.gracefulScope.stop(
+                val smtp2goTime = measureTime {
+                    context.smtp2go.gracefulScope.stop(
                         cooldownTimeout = 30.seconds,
                         cancellationTimeout = 30.seconds,
                     )
-                }.let { time ->
-                    println("Stopped in $time")
                 }
+                println("Stopped in $smtp2goTime")
             }
         }
     }

@@ -93,7 +93,9 @@ class AppContext {
     private var _smtp2go: Smtp2goContext? = null
     val smtp2go: Smtp2goContext
         get() = _smtp2go ?: error("Smtp2go is not configured.")
-    fun provide(smtp2go: Smtp2goContext) {
+    val smtp2goConfigured: Boolean
+        get() = _smtp2go != null
+    fun provide(smtp2go: Smtp2goContext?) {
         check(_smtp2go == null) { "Smtp2goContext is already provided" }
         _smtp2go = smtp2go
     }
@@ -109,7 +111,7 @@ class AppContext {
     private var _feed: FeedContext? = null
     val feed: FeedContext
         get() = _feed ?: error("Feed is not configured")
-    fun provide(feed: FeedContext?) {
+    fun provide(feed: FeedContext) {
         check(_feed == null) { "FeedContext is already provided" }
         _feed = feed
     }
